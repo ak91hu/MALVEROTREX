@@ -1,0 +1,13 @@
+name: textures
+on: { workflow_dispatch: {}, push: { paths: ['tools/build_textures.py', '.github/workflows/textures.yml'] } }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: build/texcache, key: "texcache-${{ hashFiles('tools/build_textures.py') }}", restore-keys: texcache- }
+      - run: pip install -q pillow numpy scipy opencv-python-headless && python tools/build_textures.py build/tex
+      - uses: actions/upload-artifact@v4
+        with: { name: textures, path: build/tex, retention-days: 5 }

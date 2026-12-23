@@ -149,7 +149,7 @@ def ground(k, seed):
         s.rust(.75, HG-.42, .42, 1.0, .038, .04); s.put(s.rect(-1, 99, -1, .72), .07, TRIM, bev=.03); s.cornice(-1, 99, HG-.4, HG, .24); s.dirt += .5*np.exp(-s.Y/.5)
     if k == "shoparch":
         o = s.arch(C-1.12, C+1.12, .5, 3.85); s.frame(o, .2, .1); s.window(o, C-1.12, C+1.12, .5, 3.85, dep=-.28, fc=GREEN, mull=1, trans=.68, curtain=False); s.keystone(C, 3.8, 4.2, .13, .2, .17)
-        i = (s.m == GLASS) & (s.Y < 2.2); g = noise(seed, 9, 3); s.c[i] = (np.array([.30, .23, .15])*(.35+1.1*g)[..., None])[i]
+        i = (s.m == GLASS) & (s.Y < 2.2); g = noise(seed, 9, 3); s.c[i] = (np.array([.16, .12, .08])*(.35+.9*g)[..., None])[i]
     elif k == "gate":
         o = s.arch(C-1.05, C+1.05, .0, 3.8); s.frame(o, .24, .12); s.put(o, -.3, OWN, BROWN); 
         for q in (-.52, .52):
@@ -158,22 +158,23 @@ def ground(k, seed):
     elif k == "rustwin":
         o = s.rect(C-.62, C+.62, 1.15, 3.35); s.frame(o, .16, .07); s.window(o, C-.62, C+.62, 1.15, 3.35, fc=BROWN); s.keystone(C, 3.35, 3.8, .12, .2, .12); i = (o < -.02) & ((np.abs((s.X*8) % 1-.5) < .08) | (np.abs((s.Y*2.2) % 1-.5) < .03)) & (s.Y < 2.7); s.h[i] = -.06; s.m[i] = OWN; s.c[i] = DARK
     elif k == "shop":
-        fc = [(.07, .16, .13), (.30, .07, .06), (.08, .10, .17), (.17, .11, .07)][seed % 4]; s.put(s.rect(.06, W-.06, .0, 3.95), .05, OWN, fc); s.cornice(0, W, 3.95, 4.2, .24); s.m[s.rect(0, W, 3.95, 4.2) < 0] = OWN; s.c[s.rect(0, W, 3.95, 4.2) < 0] = fc
+        fc = [(.07, .16, .13), (.30, .07, .06), (.08, .10, .17), (.17, .11, .07)][seed % 4] if seed < 32 else [(.11, .19, .10), (.19, .05, .09)][seed-32]; s.put(s.rect(.06, W-.06, .0, 3.95), .05, OWN, fc); s.cornice(0, W, 3.95, 4.2, .24); s.m[s.rect(0, W, 3.95, 4.2) < 0] = OWN; s.c[s.rect(0, W, 3.95, 4.2) < 0] = fc
         o = s.rect(.2, 2.05, .55, 3.15); s.window(o, .2, 2.05, .55, 3.15, dep=-.1, fc=fc, mull=0, trans=0, curtain=False); d = s.rect(2.2, 3.1, .05, 3.15); s.window(d, 2.2, 3.1, .05, 3.15, dep=-.25, fc=fc, mull=0, trans=.75, curtain=False)
-        g = noise(seed, 8, 3); i = (s.m == GLASS) & (s.Y < 2.4); s.c[i] = (np.array([.42, .32, .2])*(.25+1.2*g)[..., None])[i]
-        b = s.rect(.2, 3.1, 3.3, 3.82); s.put(b, .085, OWN, np.array(fc)*1.35); r = np.random.default_rng(seed); x = .55
-        while x < 2.75:   # abstract raised lettering
-            w = r.uniform(.05, .13); t = r.integers(0, 4); q = s.rect(x, x+w, 3.43, 3.68); 
-            if t == 1: q = np.maximum(q, -s.rect(x+.03, x+w-.03, 3.47, 3.64))
-            if t == 2: q = np.minimum(s.rect(x, x+.03, 3.43, 3.68), s.rect(x, x+w, 3.43, 3.47))
-            if t == 3: q = np.minimum(s.rect(x, x+w, 3.63, 3.68), s.rect(x+w/2-.017, x+w/2+.017, 3.43, 3.68))
-            s.put(q, .11, OWN, (.85, .72, .42), bev=.006); x += w+(.05 if r.random() > .16 else .18)
+        i = s.m == GLASS; r = np.random.default_rng(seed); s.c[i] = (np.array([.055, .048, .04])*(1+1.6*np.exp(-((s.Y-2.7)/.5)**2))[..., None])[i]
+        for y0 in (.72, 1.16, 1.6, 2.02):   # shelves with goods
+            q = i & (np.abs(s.Y-y0) < .015); s.c[q] = (.3, .22, .14); x = .26
+            while x < 3.05:
+                w = r.uniform(.05, .2); hh = r.uniform(.1, .34); q = i & (s.X > x) & (s.X < x+w*.86) & (s.Y > y0+.015) & (s.Y < y0+hh); s.c[q] = np.array([[.42, .28, .12], [.5, .4, .24], [.3, .08, .06], [.12, .2, .14], [.5, .46, .4]][r.integers(5)])*r.uniform(.35, .9); x += w
+        for x in (.7, 1.5, 2.6): q = i & (np.hypot(s.X-x, s.Y-2.62) < .055); s.c[q] = (1, .86, .55)
+        b = s.rect(.2, 3.1, 3.3, 3.82); s.put(b, .085, OWN, np.array(fc)*1.35); from PIL import ImageDraw, ImageFont
+        word = {24: "BAKERY", 25: "BOOKS", 26: "CAFE", 32: "FLOWERS", 33: "WINE BAR"}[seed]; f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 92); im = Image.new("L", (N, N)); d_ = ImageDraw.Draw(im); w_ = d_.textlength(word, font=f)
+        d_.text((N/2-w_/2, N-3.75/HG*N), word, font=f, fill=255); t = np.asarray(im)/255.; i = t > .5; s.h = np.where(i, .115, s.h); s.m[i] = OWN; s.c[i] = (.88, .76, .46)
         for a, b_ in ((.25, 2.0),): s.panel(a, b_, .1, .45, .03)
         s.put(s.rect(-1, 99, HG-.3, HG), .02, WALL)
     elif k == "barground":
         s.put(s.rect(-1, 99, -1, .8), .045, TRIM, bev=.02); s.dirt += .55*np.exp(-s.Y/.55); o = s.rect(C-.55, C+.55, 1.25, 3.05); s.put(s.rect(C-.74, C+.74, 1.06, 3.28), .035, TRIM, bev=.02); s.window(o, C-.55, C+.55, 1.25, 3.05, dep=-.12, fc=WHITE, bars=2); i = (o < 0) & ((np.abs((s.X*7) % 1-.5) < .07) | (np.abs((s.Y*2) % 1-.5) < .03)); s.h[i] = .02; s.m[i] = OWN; s.c[i] = DARK; s.cornice(-1, 99, HG-.22, HG, .13)
     elif k == "modground":
-        s.put(s.rect(-1, 99, -1, 99), -.02, OWN, (.14, .145, .15)); s.window(s.rect(.04, W-.04, .12, 3.7), .04, W-.04, .12, 3.7, dep=-.1, fc=DARK, mull=1, trans=0, fw=.035, curtain=False); s.put(s.rect(-1, 99, 3.75, HG), .04, OWN, (.55, .56, .57)); g = noise(seed, 5, 3); i = (s.m == GLASS); s.c[i] += (np.array([.16, .13, .09])*g[..., None])[i]
+        s.put(s.rect(-1, 99, -1, 99), -.02, OWN, (.14, .145, .15)); s.window(s.rect(.04, W-.04, .12, 3.7), .04, W-.04, .12, 3.7, dep=-.1, fc=DARK, mull=1, trans=0, fw=.035, curtain=False); s.put(s.rect(-1, 99, 3.75, HG), .04, OWN, (.55, .56, .57)); g = noise(seed, 5, 3); i = (s.m == GLASS); s.c[i] += (np.array([.07, .06, .045])*g[..., None])[i]
     elif k == "panground":
         s.c[:] = .62; o = s.rect(.6, W-.6, 1.4, 2.9); s.window(o, .6, W-.6, 1.4, 2.9, dep=-.1, fc=WHITE, mull=2, trans=0); s.put(s.rect(-1, 99, -1, .9), .03, OWN, (.33, .32, .31)); s.dirt += .5*np.exp(-s.Y/.6)
     elif k == "garage":
@@ -181,16 +182,15 @@ def ground(k, seed):
     return s.bake(.7)
 JOBS = [(upper, "pediment", 3), (upper, "segment", 4), (upper, "entab", 5), (upper, "arch", 6), (upper, "double", 7), (upper, "simple", 8), (upper, "balcony", 9), (upper, "baroque", 10), (upper, "baroque", 11), (upper, "court", 12),
         (upper, "panel", 13), (upper, "loggia", 15), (upper, "curtain", 16), (upper, "strip", 17), (upper, "blank", 18), (upper, "church", 19), (upper, "ashlar", 20),
-        (ground, "shoparch", 21), (ground, "gate", 22), (ground, "rustwin", 23), (ground, "shop", 24), (ground, "shop", 25), (ground, "shop", 26), (ground, "rustblank", 27), (ground, "barground", 28), (ground, "modground", 29), (ground, "panground", 30), (ground, "garage", 31)]
+        (ground, "shoparch", 21), (ground, "gate", 22), (ground, "rustwin", 23), (ground, "shop", 24), (ground, "shop", 25), (ground, "shop", 26), (ground, "rustblank", 27), (ground, "barground", 28), (ground, "modground", 29), (ground, "panground", 30), (ground, "garage", 31), (ground, "shop", 32), (ground, "shop", 33)]
 def run(i): f, k, s = JOBS[i]; return f(k, s)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True); n = len(JOBS); cols = 7; rows = (n+cols-1)//cols
     with ProcessPoolExecutor() as ex: res = list(ex.map(run, range(n)))
-    for q, nm in ((0, "fa"), (1, "fn")):
-        sh = np.zeros((rows*R, cols*R, 4), np.uint8)
-        for i, r in enumerate(res): sh[i//cols*R:i//cols*R+R, i % cols*R:i % cols*R+R] = r[q]
-        Image.fromarray(sh).save(f"{OUT}/{nm}.png")
-        Image.fromarray(sh[..., :3]).resize((cols*230, rows*230), 3).save(f"{OUT}/{nm}_view.png")
+    for nm, pick in (("fa", lambda r: r[0][..., :3]), ("fn", lambda r: r[1][..., :3]), ("fm", lambda r: np.stack([r[0][..., 3], r[1][..., 3], r[1][..., 2]], -1))):
+        sh = np.zeros((rows*R, cols*R, 3), np.uint8)
+        for i, r in enumerate(res): sh[i//cols*R:i//cols*R+R, i % cols*R:i % cols*R+R] = pick(r)
+        Image.fromarray(sh).save(f"{OUT}/{nm}.webp", quality=88 if nm != "fm" else 93, method=5); print(nm, os.path.getsize(f"{OUT}/{nm}.webp")//1024, "KB")
     a, nn = [np.concatenate([np.concatenate([res[r*cols+c][q] if r*cols+c < n else np.zeros((R, R, 4), np.uint8) for c in range(cols)], 1) for r in range(rows)], 0).astype(float)/255 for q in (0, 1)]
     L = np.array([-.45, .6, .66]); nx, ny = nn[..., 0]*2-1, nn[..., 1]*2-1; nz = np.sqrt(np.clip(1-nx*nx-ny*ny, 0, 1)); d = np.clip(nx*L[0]+ny*L[1]+nz*L[2], 0, 1)
     t = np.where(a[..., 3:] > .6, np.array([.93, .84, .66]), 1); im = np.clip((a[..., :3]**2.2*t)*((d*1.5+.45)*nn[..., 2])[..., None], 0, 1)**(1/2.2); Image.fromarray((im*255).astype(np.uint8)).resize((cols*230, rows*230), 3).save(f"{OUT}/lit_view.png"); print("facades", n)
