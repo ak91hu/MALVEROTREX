@@ -102,6 +102,11 @@ def vehicle(S):
         fs = S["cabmid"]; pz = S["cabz"]; zlim = az-(pz[0]-.075+(pz[1]-pz[0])*np.clip((y-pz[2])/(pz[3]-pz[2]), 0, 1)); front = np.maximum.reduce(np.broadcast_arrays(zlim, belt-y, y-(H-.115), fs+.12-x)); rear = np.maximum.reduce(np.broadcast_arrays(zlim, S.get("rbelt", belt)-y, y-(H-.13), x-(S["rearmid"])))
         win += [("wshield", front)]+([("rglass", rear)] if S.get("rear", True) else []); wins = np.minimum.reduce([np.broadcast_to(q, g.n) for _, q in win]); shell = np.maximum(np.maximum(gh, -(gh+.045)), y*0+S["belt"]-.05-y); full = smin(body, np.maximum(gh, S["belt"]-.05-y), .02)
         ext = np.minimum(body, gh)
+        if S.get("solid"):  # far version: one closed hull, materials painted per face
+            hull = smin(body, np.maximum(gh, S["belt"]-.05-y), .02); P_, N_, _, F_ = mesh(g, hull, PAINT, T); c = P_[F_].mean(1); at = lambda q: ndimage.map_coordinates(np.broadcast_to(q, g.n).astype(np.float32), ((c-g.lo)/g.h).T, order=1, mode="nearest"); fm = np.full(len(F_), PAINT); up = at(gh) < at(body)+.004; fm[(at(wins)-.03 < 0) & up & (c[:, 1] > S["belt"]-.02)] = BLACK; fm[(at(wins) < 0) & up & (c[:, 1] > S["belt"]+.01)] = GLASS
+            for nm, reg, m, off, t in S.get("lights", []): fm[at(reg(x, y, az)) < .012] = m
+            fm[c[:, 1] < S["sill"]-.10 if "sill" in S else c[:, 1] < .27] = BLACK; U, ix, inv = np.unique(np.stack([F_.ravel(), np.repeat(fm, 3)], 1), axis=0, return_index=True, return_inverse=True); hullm = (P_[U[:, 0]], N_[U[:, 0]], U[:, 1].astype(np.uint8), inv.reshape(-1, 3))
+            return dict(parts=[("body", hullm)]+wheel(R, S["ww"], S["rim"], S["spokes"], False, S["wtris"], S.get("wstyle", 0)), axles=ax_, R=R, tz=S["tz"], L=L, W=S["W"], H=H)
         for nm, q in win:
             pane = np.maximum(np.maximum(gh+.008, -(gh+.018)), q)
             for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=.16 if D else None)
@@ -218,7 +223,7 @@ def human(kind):
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
 JOBS = {"trex": lambda: vehicle(TREX()), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
-    JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 5200, "wtris": 520, "h": .028}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 1300, "wtris": 70, "h": .04})
+    JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
     names = []; P, N, M, K, F = [], [], [], [], []; base = 0; ranges = []
     order = sorted([(n, q) for n, q in r["parts"] if q is not None], key=lambda a: (a[0] == "wheel", a[0])) if "bone" not in r else [(n, q) for n, q in r["parts"]]
