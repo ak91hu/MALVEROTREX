@@ -62,7 +62,7 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80):
     if tris and len(F) > tris:
         V, F = fast_simplification.simplify(V.astype(np.float32), F.astype(np.int32), target_count=int(tris)); V, F = np.asarray(V, float), np.asarray(F, int)
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
-    cs = ndimage.spline_filter(c, 1, output=np.float32); sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
+    cs = c; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
