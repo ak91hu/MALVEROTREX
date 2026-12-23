@@ -58,20 +58,24 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     d = np.broadcast_to(d, g.n).astype(np.float32); ins = d < 0
     if not ins.any(): return None
     lo = [max(0, np.nonzero(ins.any(tuple(j for j in range(3) if j != i)))[0][0]-3) for i in range(3)]; hi = [np.nonzero(ins.any(tuple(j for j in range(3) if j != i)))[0][-1]+4 for i in range(3)]
-    c = np.pad(d[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], 1, constant_values=g.h*2); V, F, _, _ = marching_cubes(c, 0.0); F = F[:, ::-1]
+    c = np.pad(d[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], 1, constant_values=g.h*2); V, F, _, _ = marching_cubes(c, 0.0); F = F[:, ::-1]; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); crop = lambda q: np.pad(np.broadcast_to(q, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]].astype(np.float32), 1, mode="edge"); fields = [[(q, np.gradient(q, g.h)) for q in map(crop, pair)] for pair in sharp]
+    def snap(V, r=.75):  # marching cubes chamfers edges: slide those vertices onto the line where both surfaces meet
+        V = V.astype(float)
+        for pair in fields:
+            k = np.where((np.abs(sm(pair[0][0], V)) < r*g.h) & (np.abs(sm(pair[1][0], V)) < r*g.h))[0]
+            if not len(k): continue
+            P0 = V[k]; Q = P0.copy()
+            for _ in range(5):
+                for q, dq in pair: m_ = np.stack([sm(e, Q) for e in dq], 1); Q -= m_*(sm(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
+            far = np.linalg.norm(Q-P0, axis=1) > 1.6; Q[far] = P0[far]; V[k] = Q
+        return V
+    V = snap(V)
     if tris and len(F) > tris:
         V, F = fast_simplification.simplify(V.astype(np.float32), F.astype(np.int32), target_count=int(tris)); V, F = np.asarray(V, float), np.asarray(F, int)
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
-    cs = c; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
+    cs = c; G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
-    crop = lambda q: np.pad(np.broadcast_to(q, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]].astype(np.float32), 1, mode="edge")
-    for pair in sharp:  # marching cubes chamfers edges: slide those vertices onto the line where both surfaces meet
-        fs = [crop(q) for q in pair]; va = [sm(q, V) for q in fs]; k = np.where((np.abs(va[0]) < .62*g.h) & (np.abs(va[1]) < .62*g.h))[0]
-        if not len(k): continue
-        gs = [np.gradient(q, g.h) for q in fs]; P0 = V[k].copy(); Q = P0.copy()
-        for _ in range(5):
-            for q, dq in zip(fs, gs): m_ = np.stack([sm(e, Q) for e in dq], 1); Q -= m_*(sm(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
-        far = np.linalg.norm(Q-P0, axis=1) > 1.4; Q[far] = P0[far]; V[k] = Q
+    V = snap(V)
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
@@ -232,7 +236,7 @@ def human(kind):
         a = (0, sh, s*(w+.02)); e = (-.005, 1.16, s*(w+.055)); wr = (.02, .93, s*(w+.065)); add(g.cap(a, e, .053, .042), SHIRT, 170, "ua"+L_); add(g.cap(e, wr, .040, .030), SHIRT if kind != 1 else SKIN, 130, "fa"+L_); add(smin(g.ell((.025, .875, s*(w+.068)), (.030, .055, .016)), g.cap((.04, .90, s*(w+.06)), (.06, .86, s*(w+.055)), .010), .015), SKIN, 110, "fa"+L_)
         h_ = (0, hip, s*hw); k = (.012, .50, s*(hw+.004)); an = (-.012, .085, s*(hw+.006)); add(g.cap(h_, k, .082 if not f else .075, .055), PANTS if not f else SKIN, 200, "th"+L_); add(g.cap(k, an, .054, .040), PANTS if not f else SKIN, 170, "sh"+L_); add(np.maximum(smin(g.ell((.05, .035, s*(hw+.008)), (.135, .048, .048)), g.ell((-.03, .06, s*(hw+.006)), (.05, .06, .043)), .03), -g.y+.001), SHOE, 130, "sh"+L_)
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
-JOBS = {"trex": lambda: vehicle(TREX()), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
+JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 21000, "wtris": 2400, "edge": .22}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
