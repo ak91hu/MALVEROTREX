@@ -1,0 +1,11 @@
+name: facades
+on: { workflow_dispatch: {}, push: { paths: ['tools/build_facades.py', '.github/workflows/facades.yml'] } }
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pillow numpy scipy && time python tools/build_facades.py build/facades
+      - uses: actions/upload-artifact@v4
+        with: { name: facades, path: build/facades, retention-days: 5 }
