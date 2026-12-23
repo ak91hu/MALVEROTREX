@@ -1,0 +1,17 @@
+name: city
+on: { workflow_dispatch: {}, push: { paths: ['tools/build_city.py', '.github/workflows/city.yml'] } }
+jobs:
+  city:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: c
+        with: { path: build/raw, key: "raw-${{ hashFiles('tools/fetch_osm.py') }}" }
+      - run: pip install -q pillow numpy scipy 'shapely>=2'
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: python tools/fetch_osm.py build/raw
+      - run: python tools/build_city.py build/raw build/city
+      - uses: actions/upload-artifact@v4
+        with: { name: city, path: build/city, retention-days: 5 }
