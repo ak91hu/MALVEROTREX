@@ -1,0 +1,16 @@
+name: data
+on: { workflow_dispatch: {}, push: { paths: ['tools/fetch_osm.py', '.github/workflows/data.yml'] } }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: c
+        with: { path: build/raw, key: "raw-${{ hashFiles('tools/fetch_osm.py') }}" }
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: pip install pillow && python tools/fetch_osm.py build/raw
+      - run: ls -la build/raw
+      - uses: actions/upload-artifact@v4
+        with: { name: raw, path: build/raw, retention-days: 5 }

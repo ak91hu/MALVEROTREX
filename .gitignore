@@ -1,0 +1,7 @@
+node_modules/
+dist/
+build/
+shots/
+.claude/
+*.log
+__pycache__/
