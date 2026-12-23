@@ -40,13 +40,13 @@ function groundMat() {
   const c0 = mcS(u0, lay), n0 = mnS(u0, lay), isRoad = l.lessThan(.5).or(l.equal(5)), isGreen = l.equal(2);
   const lay2 = select(isGreen, float(11), select(l.equal(0), float(1), select(l.equal(1), float(2), lay))), u1 = select(l.equal(1), u0, xz.mul(select(isGreen, float(.21), float(.19)))).add(.37), c1 = mcS(u1, lay2), n1 = mnS(u1, lay2);
   const w = select(l.equal(0), smoothstep(.52, .64, N0.r.mul(.65).add(N1.g.mul(.35))).mul(.85), select(isGreen, smoothstep(.56, .68, N0.g.mul(.6).add(N1.g.mul(.4))), float(0)));
-  const alb = mix(c0.rgb, c1.rgb, w).toVar(), nn = mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
-  alb.mulAssign(macro.mul(.55).add(1));
-  alb.assign(select(isRoad, alb.mul(.82), alb));
+  let alb = mix(c0.rgb, c1.rgb, w); const nn = mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
+  alb = alb.mul(macro.mul(.55).add(1));
+  alb = select(isRoad, alb.mul(.82), alb);
   // oil-darkened lanes and tar-sealed joints
-  const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(step(.55, N0.a)).mul(select(l.equal(0), float(.45), float(0))); alb.mulAssign(float(1).sub(tar));
-  const wear = smoothstep(.30, .62, noise(xz.mul(.61)).a.mul(.55).add(N1.a.mul(.45))), paint = select(l.equal(5), wear.mul(.72).add(.22), float(0)); alb.assign(mix(alb, vec3(.74, .74, .70), paint));
-  alb.assign(select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.72, .70, .68)), select(l.equal(4), alb.mul(vec3(1.02, .99, .93)), alb)))));
+  const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(step(.55, N0.a)).mul(select(l.equal(0), float(.45), float(0))); alb = alb.mul(float(1).sub(tar));
+  const wear = smoothstep(.30, .62, noise(xz.mul(.61)).a.mul(.55).add(N1.a.mul(.45))), paint = select(l.equal(5), wear.mul(.72).add(.22), float(0)); alb = mix(alb, vec3(.74, .74, .70), paint);
+  alb = select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.72, .70, .68)), select(l.equal(4), alb.mul(vec3(1.02, .99, .93)), alb))));
   const rough = select(l.equal(6), float(.28), clamp(nn.b.mul(1.02).sub(U.wet.mul(select(isRoad, float(.42), float(.2))).mul(smoothstep(.35, .7, N0.r))), .08, 1));
   const nx = nn.r.mul(2).sub(1).mul(nstr), nz = nn.g.mul(2).sub(1).mul(nstr), up = normalWorldGeometry, fade = smoothstep(140, 20, length(P.sub(cameraPosition)));
   const wn = normalize(up.add(vec3(nx, 0, nz).mul(fade.mul(.85).mul(abs(up.y)))));
@@ -137,13 +137,13 @@ function carMat(opts) {
   const aM = AM().toVarying(), id = floor(aM.x.add(.5)), isPaint = id.lessThan(.5), D = opts.deform ? attribute('aD', 'vec2').toVarying() : vec2(0), PL = positionGeometry.toVarying(), dmg = D.x;
   const paint = opts.inst ? vec3(instanceColor) : ud('paint', new THREE.Color(1, 1, 1)), L = opts.inst ? vec4(U.night, U.night.mul(.35), 0, 0) : ud('lights', new THREE.Vector4());
   const NL = normalize(normalLocal.toVarying()), an = abs(normalize(attribute('normal', 'vec3').toVarying())), pu = select(an.y.greaterThan(max(an.x, an.z)), PL.xz, select(an.x.greaterThan(an.z), PL.zy, PL.xy));
-  let alb = select(isPaint, paint, table(VC, id)).toVar(), rgh = table(VR, id).toVar(), met = table(VM, id).toVar(), cc = select(isPaint, float(1), float(0)).toVar(), wn = null;
+  let alb = select(isPaint, paint, table(VC, id)), rgh = table(VR, id), met = table(VM, id), cc = select(isPaint, float(1), float(0));
   const dirt = noise(pu.mul(.31)), low = smoothstep(.75, .25, PL.y);
-  alb.assign(mix(alb, vec3(.13, .115, .095), select(isPaint, low.mul(smoothstep(.4, .75, dirt.b)).mul(.35), float(0)))); rgh.addAssign(select(isPaint, low.mul(.1), float(0)));
+  alb = mix(alb, vec3(.13, .115, .095), select(isPaint, low.mul(smoothstep(.4, .75, dirt.b)).mul(.35), float(0))); rgh = rgh.add(select(isPaint, low.mul(.1), float(0)));
   if (opts.deform) {
     const C = texture(T.chips, pu.mul(.62)), C2 = texture(T.chips, pu.mul(1.7).add(.31)), d = dmg.mul(1.25), chip = smoothstep(.02, .07, d.sub(C.r.mul(.62).add(C2.r.mul(.38)))).mul(isPaint.select(1, 0)), prim = smoothstep(.10, .16, d.sub(C.r.mul(.62).add(C2.r.mul(.38)))), scr = C.g.mul(smoothstep(.06, .4, d)).mul(isPaint.select(1, 0)).mul(.85);
-    alb.assign(mix(alb, vec3(.42, .43, .42), scr)); const metal = mix(vec3(.52, .53, .54), vec3(.26, .13, .07), C.b.mul(.5)); alb.assign(mix(alb, mix(vec3(.36, .36, .35), metal, prim), chip)); rgh.assign(mix(rgh, mix(.78, .42, prim), chip)); met.assign(mix(met, prim.mul(.75), chip)); cc.mulAssign(float(1).sub(chip.max(scr.mul(.7)))); alb.mulAssign(float(1).sub(smoothstep(.5, 1.3, dmg).mul(.45)));
-    alb.assign(mix(alb, vec3(.012), D.y)); cc.mulAssign(float(1).sub(D.y)); rgh.assign(mix(rgh, .95, D.y)); // burnt
+    alb = mix(alb, vec3(.42, .43, .42), scr); const metal = mix(vec3(.52, .53, .54), vec3(.26, .13, .07), C.b.mul(.5)); alb = mix(alb, mix(vec3(.36, .36, .35), metal, prim), chip); rgh = mix(rgh, mix(.78, .42, prim), chip); met = mix(met, prim.mul(.75), chip); cc = cc.mul(float(1).sub(chip.max(scr.mul(.7)))); alb = alb.mul(float(1).sub(smoothstep(.5, 1.3, dmg).mul(.45)));
+    alb = mix(alb, vec3(.012), D.y); cc = cc.mul(float(1).sub(D.y)); rgh = mix(rgh, .95, D.y); // burnt
   }
   const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0)))).add(vec3(1, .03, .02).mul(select(tl, L.y.mul(3.2).add(.06), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.55, .3, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
   m.colorNode = alb; m.roughnessNode = rgh; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.045); 
