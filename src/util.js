@@ -1,0 +1,11 @@
+// Pure helpers shared by the game and its background worker.
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+export const wrapPi = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
+export const hash = (a, b = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// English forms of the street names on the map.
+const SUF = [[/ sugárút$/i, ' Avenue'], [/ körút$/i, ' Boulevard'], [/ út$/i, ' Avenue'], [/ útja$/i, ' Avenue'], [/ utcája$/i, ' Street'], [/ utca$/i, ' Street'], [/ tér$/i, ' Square'], [/ tere$/i, ' Square'], [/ alsó rakpart$/i, ' Lower Embankment'], [/ rakpart$/i, ' Embankment'], [/ köz$/i, ' Lane'], [/ sétány$/i, ' Promenade'], [/ híd$/i, ' Bridge'], [/ lépcső$/i, ' Steps'], [/ park$/i, ' Park'], [/ körönd$/i, ' Circus'], [/ sor$/i, ' Row'], [/ fasor$/i, ' Alley'], [/ alagút$/i, ' Tunnel'], [/ udvar$/i, ' Court'], [/ liget$/i, ' Grove'], [/ lejtő$/i, ' Slope'], [/ dűlő$/i, ' Lane'], [/ sziget$/i, ' Island'], [/ hídfő$/i, ' Bridgehead']];
+const FIX = { 'Széchenyi lánchíd': 'Chain Bridge', 'Széchenyi Lánchíd': 'Chain Bridge', 'Lánchíd': 'Chain Bridge', 'Erzsébet híd': 'Elisabeth Bridge', 'Szabadság híd': 'Liberty Bridge', 'Margit híd': 'Margaret Bridge', 'Hősök tere': "Heroes' Square", 'Oktogon': 'Oktogon', 'Fő utca': 'Main Street', 'Váci utca': 'Váci Street', 'Szabadság tér': 'Liberty Square', 'Szent István körút': 'St. Stephen Boulevard', 'Szent István tér': 'St. Stephen Square', 'Állatkerti körút': 'Zoo Boulevard', 'Múzeum körút': 'Museum Boulevard', 'Margit körút': 'Margaret Boulevard', 'Erzsébet körút': 'Elisabeth Boulevard', 'Teréz körút': 'Theresa Boulevard', 'József körút': 'Joseph Boulevard', 'Ferenc körút': 'Francis Boulevard', 'Károly körút': 'Charles Boulevard', 'Vámház körút': 'Customs House Boulevard', 'Dísz tér': 'Parade Square', 'Bécsi kapu tér': 'Vienna Gate Square' };
+export const english = s => { if (!s) return ''; if (FIX[s]) return FIX[s]; for (const [r, e] of SUF) if (r.test(s)) return s.replace(r, e); return s; };

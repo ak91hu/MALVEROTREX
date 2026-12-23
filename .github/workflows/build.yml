@@ -1,0 +1,27 @@
+name: build
+on:
+  workflow_dispatch: { inputs: { set: { default: 'look' } } }
+  push: { paths: ['src/**', 'assets/**', 'package.json', 'tools/bundle.mjs', 'tools/check.mjs', 'tools/shots.mjs', 'tools/set.txt', '.github/workflows/build.yml'] }
+concurrency: { group: build-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --no-audit --no-fund && npm run build && npm test
+      - uses: actions/upload-artifact@v4
+        with: { name: game, path: dist, retention-days: 5, compression-level: 1 }
+  look:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --no-audit --no-fund && npx playwright install chromium --no-shell
+      - uses: actions/download-artifact@v4
+        with: { name: game, path: dist }
+      - run: SET="${{ inputs.set }}"; SET="${SET:-$(cat tools/set.txt)}" npm run shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 5 }

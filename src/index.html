@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="description" content="MALVEROTREX: tear through the real streets of Budapest in a pickup where everything breaks.">
+<title>MALVEROTREX</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M5 25V8l11 10L27 8v17' fill='none' stroke='%23ff5a1f' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+/*FONTS*/
+:root{--a:#ff5a1f;--w:#f4f1ea;--s:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0b0c0e;color:var(--w);font:500 16px/1.35 Saira,system-ui,sans-serif;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--w);outline-offset:3px}
+.scr{position:fixed;inset:0;display:none}.scr.on{display:block}
+#load{background:#0b0c0e;z-index:9;display:grid;place-content:center;justify-items:start;gap:18px;padding:24px}
+#load h1,#menu h1{font-weight:800;font-size:clamp(44px,9.5vw,132px);line-height:.82;letter-spacing:-.025em}
+#load .bar{width:min(560px,80vw);height:3px;background:#2a2c30}#load .bar i{display:block;height:100%;width:0;background:var(--a)}
+#load p{color:#a9a69e;font-size:17px;min-height:1.4em}
+#menu{z-index:5;background:linear-gradient(90deg,rgba(8,9,11,.86) 0,rgba(8,9,11,.62) 34%,rgba(8,9,11,0) 66%);overflow:auto}
+#menu .in{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:28px clamp(20px,5vw,84px) calc(28px + var(--s));max-width:900px}
+#menu .sub{font-size:clamp(17px,1.7vw,24px);color:#d8d3c7;max-width:30em;text-wrap:balance}
+.go{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.go button{font-weight:700;font-size:clamp(26px,3.1vw,44px);line-height:1.16;padding:2px 0;text-align:left;transition:color .12s,transform .12s}
+.go button small{display:block;font-weight:400;font-size:15px;line-height:1.3;color:#b5b0a5}
+.go button:hover,.go button:focus-visible{color:var(--a);transform:translateX(8px)}
+.opt{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;align-items:center;font-size:17px}
+.opt label{color:#b5b0a5}.seg{display:flex;flex-wrap:wrap;gap:4px 18px}
+.seg button{padding:4px 0;border-bottom:2px solid transparent;color:#cfcabf}.seg button[aria-pressed=true]{color:#fff;border-color:var(--a)}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.25);padding:0}.sw button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--a)}
+.sw{gap:10px}#menu .cred{font-size:13px;line-height:1.45;color:#98948b;max-width:62em}#menu .cred a{color:inherit}
+#keys{display:none;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 26px;font-size:16px;max-width:760px}#keys.on{display:grid}#keys b{display:inline-block;min-width:92px;font-weight:700;color:#fff}#keys span{color:#c4bfb4}
+#hud{z-index:3;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.55)}
+#spd{position:absolute;right:26px;bottom:calc(18px + var(--s));text-align:right;font-weight:300;font-size:92px;line-height:.8;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#spd small{font-size:19px;font-weight:500;letter-spacing:0;margin-left:7px}
+#bars{position:absolute;right:28px;bottom:calc(112px + var(--s));width:170px;display:grid;gap:7px;font-size:14px;text-align:right}
+#bars i{display:block;height:4px;background:rgba(255,255,255,.22);position:relative}#bars i u{position:absolute;inset:0;background:#fff;transform-origin:right}#bars .b u{background:var(--a)}
+#map{position:absolute;left:22px;bottom:calc(20px + var(--s));width:190px;height:190px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 6px 22px rgba(0,0,0,.4)}
+#st{position:absolute;left:228px;bottom:calc(30px + var(--s));font-size:24px;font-weight:700;max-width:44vw}#st small{display:block;font-size:15px;font-weight:500;color:#e6e1d6}
+#sc{position:absolute;left:26px;top:20px;font-weight:700;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+#sc small{display:block;margin-top:5px;font-size:17px;font-weight:500}
+#ht{position:absolute;right:26px;top:22px;display:flex;gap:5px;align-items:center;font-size:17px;opacity:0;transition:opacity .3s}#ht.on{opacity:1}#ht i{width:34px;height:7px;background:rgba(255,255,255,.25);transform:skewX(-20deg)}#ht i.f{background:#ff2e2e}
+#cb{position:absolute;left:50%;top:15%;transform:translateX(-50%);text-align:center;font-weight:800;font-size:46px;line-height:1;opacity:0;transition:opacity .25s;white-space:nowrap}#cb small{display:block;font-size:21px;font-weight:500;margin-top:6px}
+#mi{position:absolute;left:50%;top:22px;transform:translateX(-50%);text-align:center;font-size:21px;font-weight:700}#mi b{display:block;font-size:46px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+#tip{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);font-size:19px;opacity:0;transition:opacity .3s;text-align:center;width:min(90vw,34em)}
+#big{position:absolute;inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;background:rgba(8,6,5,.45)}#big h2{font-size:clamp(48px,9vw,120px);font-weight:800;line-height:.9;letter-spacing:-.02em}#big p{font-size:22px;margin-top:12px}
+#att{position:absolute;right:10px;bottom:3px;font-size:11px;color:rgba(255,255,255,.72)}
+#touch{display:none;z-index:4;pointer-events:none}.touch #touch{display:block}#touch button{position:absolute;pointer-events:auto;width:84px;height:84px;border-radius:50%;background:rgba(10,12,15,.34);border:2px solid rgba(255,255,255,.5);font-weight:700;font-size:15px}
+.touch #map{width:120px;height:120px;top:84px;left:16px;bottom:auto}.touch #st{left:16px;bottom:auto;top:212px;font-size:18px}.touch #spd{bottom:auto;top:58px;font-size:58px}.touch #bars{bottom:auto;top:116px}
+@media(max-height:620px){#menu .in{gap:14px;justify-content:flex-start}#load h1,#menu h1{font-size:clamp(38px,9vh,60px)}.go button{font-size:24px}}
+@media(max-width:640px){#menu{background:rgba(8,9,11,.74)}#cb{font-size:32px}#st{font-size:18px}.opt{grid-template-columns:1fr;gap:4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Game view"></canvas>
+<div id="hud" class="scr"><div id="sc"></div><div id="mi"></div><div id="ht"><span>HEAT</span><i></i><i></i><i></i></div><div id="cb"></div><canvas id="map" width="380" height="380"></canvas><div id="st"></div><div id="bars"><div>Body<i><u id="hp"></u></i></div><div>Boost<i class="b"><u id="bo"></u></i></div></div><div id="spd"><span id="sv">0</span><small>km/h</small></div><div id="tip"></div><div id="big"><div><h2></h2><p></p></div></div><div id="att">&copy; OpenStreetMap contributors</div></div>
+<div id="touch" class="scr"><button data-k="KeyA" style="left:18px;bottom:26px">Left</button><button data-k="KeyD" style="left:116px;bottom:26px">Right</button><button data-k="KeyW" style="right:18px;bottom:66px">Gas</button><button data-k="KeyS" style="right:116px;bottom:26px">Brake</button><button data-k="Space" style="right:116px;bottom:122px;width:66px;height:66px">Drift</button><button data-k="ShiftLeft" style="right:26px;bottom:164px;width:66px;height:66px">Boost</button><button data-k="Escape" style="left:50%;margin-left:-26px;top:10px;width:52px;height:40px;border-radius:10px">Menu</button></div>
+<div id="menu" class="scr"><div class="in"><header><h1>MALVERO<br>TREX</h1></header><p class="sub">Real Budapest streets. One indestructible attitude, one very destructible pickup.</p>
+<div class="go"><button id="bPlay">Drive</button><button id="bSprint">City sprint<small>Race the clock from landmark to landmark</small></button><button id="bRamp">Rampage<small>90 seconds. Break everything.</small></button></div>
+<div class="opt"><label>Time of day</label><div class="seg" id="oTime"></div><label>Paint</label><div class="seg sw" id="oPaint"></div><label>Graphics</label><div class="seg" id="oQ"></div><label>Sound</label><div class="seg" id="oVol"></div><label>Controls</label><div class="seg"><button id="bKeys" aria-pressed="false">Show keys</button></div></div>
+<div id="keys"></div>
+<p class="cred">Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Terrain: Terrain Tiles on AWS (Mapzen, Copernicus EU-DEM). Surfaces: ambientCG, skies: Poly Haven (CC0). Built with three.js and Rapier. The MALVERO TREX and every business shown are fictional.</p></div></div>
+<div id="load" class="scr on"><h1>MALVERO<br>TREX</h1><div class="bar"><i id="lb"></i></div><p id="lt">Starting up</p></div>
+<!--ASSETS-->
+<script type="module">/*MAIN*/</script>
+</body>
+</html>
