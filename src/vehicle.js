@@ -13,7 +13,7 @@ const qv = new THREE.Quaternion(), f = V3(), u = V3(), r = V3(), m = V3(), a = V
 export class Chassis {
   constructor(kind, o) {
     this.kind = kind; this.S = SPEC[kind]; this.phys = G.phys; this.owner = o.owner; this.body = G.phys.carBody(o, this.S); this.wheels = []; for (const ax of this.S.axles) for (const s of [-1, 1]) this.wheels.push({ x: ax, z: s * this.S.tz, off: 0, spin: 0, w: 0, slip: 0, load: 0, g: true, surf: 0, cx: 0, cy: 0, cz: 0, flat: 0, steer: ax === this.S.axles[0] });
-    this.steer = 0; this.p0 = V3(o.x, o.y, o.z); this.p1 = this.p0.clone(); this.q0 = new THREE.Quaternion().copy(yaw(-o.a)); this.q1 = this.q0.clone(); this.pos = this.p0.clone(); this.quat = this.q0.clone(); this.speed = 0; this.vel = V3(o.vx || 0, 0, o.vz || 0); this.fwd = V3(1, 0, 0); this.up = V3(0, 1, 0); this.air = 0; this.wet = 0; this.contacts = 0;
+    this.steer = 0; this.p0 = V3(o.x, o.y, o.z); this.p1 = this.p0.clone(); this.q0 = new THREE.Quaternion().copy(yaw(-o.a)); this.q1 = this.q0.clone(); this.pos = this.p0.clone(); this.quat = this.q0.clone(); this.speed = 0; this.vel = V3(o.vx || 0, 0, o.vz || 0); this.fwd = V3(1, 0, 0); this.up = V3(0, 1, 0); this.air = 0; this.wet = 0; this.slip = 0; this.ground = 0; this.yawRate = 0; this.contacts = 0;
   }
   sync() { const p = this.body.translation(), q = this.body.rotation(); this.p0.copy(this.p1); this.q0.copy(this.q1); this.p1.copy(p); this.q1.copy(q); }
   lerp(t) { this.pos.lerpVectors(this.p0, this.p1, t); this.quat.slerpQuaternions(this.q0, this.q1, t); }

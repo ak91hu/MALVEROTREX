@@ -75,7 +75,7 @@ async function warm() { // draw every material once behind the loading screen so
 }
 function run() {
   let last = performance.now(), acc = 0; const st = G.stats = { f: [], cpu: [] }, game = G.game, tick = now => {
-    requestAnimationFrame(tick); let dt = Math.min(.1, (now - last) / 1000); last = now; if (G.hold) return; const t0 = performance.now(); if (G.stepDt) dt = G.stepDt; G.dt = dt; const paused = game.state === 'menu' && game.wasPlaying; frame(dt, paused, a => acc = a, acc); st.f.push(dt * 1000); st.cpu.push(performance.now() - t0); if (st.f.length > 1200) { st.f.splice(0, 600); st.cpu.splice(0, 600); }
+    requestAnimationFrame(tick); let dt = clamp((now - last) / 1000, 0, .1); last = now; if (G.hold) return; const t0 = performance.now(); if (G.stepDt) dt = G.stepDt; G.dt = dt; const paused = game.state === 'menu' && game.wasPlaying; frame(dt, paused, a => acc = a, acc); st.f.push(dt * 1000); st.cpu.push(performance.now() - t0); if (st.f.length > 1200) { st.f.splice(0, 600); st.cpu.splice(0, 600); }
   }; G.frame = (dt) => frame(dt, false, a => acc = a, acc); requestAnimationFrame(tick);
 }
 function frame(dt, paused, setAcc, acc) {
