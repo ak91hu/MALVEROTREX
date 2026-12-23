@@ -53,7 +53,7 @@ def split_long(V, F, L):
             i = np.where((c >= 1) & np.where(sp, lf, -1).argmax(1).__eq__(r))[0]; f = np.roll(F[i], -r, 1); mid = new[fe[i, r]]; out += [np.stack([f[:, 0], mid, f[:, 2]], 1), np.stack([mid, f[:, 1], f[:, 2]], 1)]
         F = np.concatenate(out)
     return V, F
-def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80):
+def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, sharp=()):
     """field -> (positions, normals, material, faces); vertices are pulled back onto the surface, normals come from the field"""
     d = np.broadcast_to(d, g.n).astype(np.float32); ins = d < 0
     if not ins.any(): return None
@@ -64,6 +64,14 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80):
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
     cs = c; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
+    crop = lambda q: np.pad(np.broadcast_to(q, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]].astype(np.float32), 1, mode="edge")
+    for pair in sharp:  # marching cubes chamfers edges: slide those vertices onto the line where both surfaces meet
+        fs = [crop(q) for q in pair]; va = [sm(q, V) for q in fs]; k = np.where((np.abs(va[0]) < .62*g.h) & (np.abs(va[1]) < .62*g.h))[0]
+        if not len(k): continue
+        gs = [np.gradient(q, g.h) for q in fs]; P0 = V[k].copy(); Q = P0.copy()
+        for _ in range(5):
+            for q, dq in zip(fs, gs): m_ = np.stack([sm(e, Q) for e in dq], 1); Q -= m_*(sm(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
+        far = np.linalg.norm(Q-P0, axis=1) > 1.4; Q[far] = P0[far]; V[k] = Q
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
@@ -109,20 +117,23 @@ def vehicle(S):
             return dict(parts=[("body", hullm)]+wheel(R, S["ww"], S["rim"], S["spokes"], False, S["wtris"], S.get("wstyle", 0)), axles=ax_, R=R, tz=S["tz"], L=L, W=S["W"], H=H)
         for nm, q in win:
             pane = np.maximum(np.maximum(gh+.006, -(gh+.006+1.9*g.h)), q)
-            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=.16 if D else None)
-        trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-.028, -(wins-.001))); shell = np.maximum(shell, -(wins-.022)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07)
-    else: ext = body
+            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=.16 if D else None, sharp=((gh+.006, q),))
+        trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-.028, -(wins-.001))); shell = np.maximum(shell, -(wins-.022)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07, sharp=((gh+.001, wins-.028), (gh+.001, .001-wins))); frame = ((gh, wins-.022),)
+    else: ext = body; frame = ()
     for b in S.get("cut", []): body = smax(body, -g.box(*b), .03)
     ext0 = body.copy(); regs = {}
     for nm, (kind, v, lim) in S.get("panels", {}).items():
         q = poly(x, y, fillet(v)) if kind == "side" else poly(x, az, fillet(v+[(p[0], -.6) for p in (v[-1], v[0])])); q = np.maximum(q, lim(x, y, az)) if lim else q; regs[nm] = (q, kind)
-    rest = body
+    rest = body; lit = [(nm, np.broadcast_to(reg(x, y, az), g.n), m, off, t) for nm, reg, m, off, t in S.get("lights", [])]; seams = list(frame)
     for nm, (q, kind) in regs.items():
-        p = np.maximum(body, q+.003); rest = np.maximum(rest, -(q-.0025))
-        for sd, zz in ((("L", z), ("R", -z)) if kind == "side" and nm.startswith("door") else (("", None),)): add(nm+sd, p if zz is None else np.maximum(p, zz), PAINT, T*S["ptris"].get(nm, .06), inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None)
-    for nm, reg, m, off, t in S.get("lights", []):  # (part, region(x,y,az), material, offset, share)
-        q = np.broadcast_to(reg(x, y, az), g.n); d = np.maximum(ext-off, q); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); out[:] = [(n, v) if n not in S.get("cutby", {}).get(m, []) else (n, v) for n, v in out]; add(nm, d, m, T*t)
-    add("body", rest, PAINT, T*.42, inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None)
+        p = np.maximum(body, q+.003); edge = [(body, q+.003)]; seams.append((body, q-.0025))
+        for ln, lq, *_ in lit:
+            if ln == nm: p = np.maximum(p, -np.maximum(lq-.0015, -(ext+.06))); edge.append((body, lq-.0015))
+        rest = np.maximum(rest, -(q-.0025))
+        for sd, zz in ((("L", z), ("R", -z)) if kind == "side" and nm.startswith("door") else (("", None),)): add(nm+sd, p if zz is None else np.maximum(p, zz), PAINT, T*S["ptris"].get(nm, .06), inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=edge)
+    for nm, q, m, off, t in lit:  # (part, region, material, offset, share)
+        d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, sharp=((ext-off, q),))
+    add("body", rest, PAINT, T*.42, inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=seams)
     for f in S.get("extra", []): 
         for nm, d, m, t in f(g, ext, S): add(nm, d, m, T*t)
     if D and S.get("cab"):
@@ -134,7 +145,7 @@ BX = lambda x0, x1, y0, y1, z0, z1: (lambda x, y, az: np.maximum(np.maximum(np.m
 def FP(v, x0): return lambda x, y, az: np.maximum(poly(az, y, fillet(v)), x0-x if x0 > 0 else x-x0)
 def trex_extra(g, ext, S):
     x, y, z, az = g.x, g.y, g.z, g.az; W = S["W"]/2; o = []; R = S["R"]; clad = 1e3
-    for a in S["axles"]: q = np.hypot(x-a, y-R); clad = np.minimum(clad, np.maximum.reduce(np.broadcast_arrays(np.maximum(np.maximum(np.abs(x-a)-.50, y-R-.50), (np.abs(x-a)+(y-R)-.76)*.707), R+.058-q, az-W-.045, W-.06-az, .34-y)))
+    for a in S["axles"]: q = np.hypot(x-a, y-R); clad = np.minimum(clad, np.maximum.reduce(np.broadcast_arrays(smax(smax(np.abs(x-a)-.525, y-R-.525, .10), (np.abs(x-a)+(y-R)-.80)*.707, .16), R+.058-q, az-W-.045, W-.06-az, .34-y)))
     o.append(("body", clad, BLACK, .10)); sill = np.maximum(g.sbox((0.03, .33, W-.05), (1.12, .055, .075), .02), -np.minimum(*[np.hypot(x-a, y-R)-R-.07 for a in S["axles"]])); step = np.minimum(sill, 1e3); o.append(("body", step, BLACK, .03))
     m = smin(g.sbox((.86, 1.30, W+.10), (.075, .095, .10), .045), g.sbox((.90, 1.20, W-.01), (.045, .03, .08), .02), .03)
     for s, q in (("L", z), ("R", -z)): o.append(("mirror"+s, np.maximum(m, q), BLACK, .014))
@@ -148,7 +159,7 @@ def trex_extra(g, ext, S):
     tx = text2d("MALVERO", .105); t = np.maximum(tx(np.broadcast_to(-z, g.n)[0], np.broadcast_to(y-.79, g.n)[0])[None], np.maximum(ext+.004, 2.45-x)); o.append(("bumperF", t, CHROME, .05)); tx = text2d("TREX", .15); t = np.maximum(tx(np.broadcast_to(z, g.n)[0], np.broadcast_to(y-.93, g.n)[0])[None], np.maximum(ext-.006, x+2.55)); o.append(("tailgate", t, BLACK, .045))
     for sx, py, nm, sg in ((1, .54, "bumperF", 1), (-1, .56, "bumperR", -1)):
         ex = 2.735 if sx > 0 else -2.735; o.append((nm, g.box((ex, py, 0), (.008, .058, .262), .006), PLATE, .006)); tx = text2d("TREX 026", .062); q = np.maximum(tx(np.broadcast_to(-z*sg, g.n)[0], np.broadcast_to(y-py, g.n)[0])[None], np.abs(x-ex)-.012); o.append((nm, q, BLACK, .03))
-    ex = np.minimum(g.sbox((-2.62, .40, .62), (.09, .035, .055), .03), 1e3); o.append(("bumperR", ex, CHROME, .008)); o.append(("bumperF", g.sbox((2.70, .44, .40), (.05, .045, .02), .015), ACCENT, .008)); wp = np.minimum(g.cap((1.20, 1.235, -.55), (1.02, 1.36, .02), .010), g.cap((1.22, 1.235, .10), (1.04, 1.36, .62), .010)); o.append(("body", wp, BLACK, .008)); o.append(("body", smax(g.ell((-.62, 1.90, 0), (.13, .075, .032)), 1.85-y, .01), BLACK, .006)); return o
+    ex = np.minimum(g.sbox((-2.62, .40, .62), (.09, .035, .055), .03), 1e3); o.append(("bumperR", ex, CHROME, .008)); o.append(("bumperF", g.sbox((2.70, .44, .40), (.05, .045, .02), .015), BLACK, .008)); wp = np.minimum(g.cap((1.20, 1.235, -.55), (1.02, 1.36, .02), .010), g.cap((1.22, 1.235, .10), (1.04, 1.36, .62), .010)); o.append(("body", wp, BLACK, .008)); o.append(("body", smax(g.ell((-.62, 1.90, 0), (.13, .075, .032)), 1.85-y, .01), BLACK, .006)); return o
 def trex_grille(g, ext, S):
     x, y, z, az = g.x, g.y, g.z, g.az; q = S["gr"](x, y, az); s = np.abs((y*17) % 1-.5)*.028-.007; return [("bumperF", np.maximum(np.maximum(ext+.012+np.where(np.abs(y-.79) > .085, np.maximum(s, 0)*1.4, .004), q+.004), 2.2-x), BLACK, .09)]
 def TREX():
