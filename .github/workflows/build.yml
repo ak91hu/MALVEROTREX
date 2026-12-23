@@ -2,7 +2,9 @@ name: build
 on:
   workflow_dispatch: { inputs: { set: { default: 'look' } } }
   push: { paths: ['src/**', 'assets/**', 'package.json', 'tools/bundle.mjs', 'tools/check.mjs', 'tools/shots.mjs', 'tools/set.txt', '.github/workflows/build.yml'] }
-concurrency: { group: build-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
