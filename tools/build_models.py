@@ -90,7 +90,7 @@ def vehicle(S):
     if S.get("crease"): cy, cd = S["crease"]; body = body+cd*np.exp(-((y-cy)/.05)**2)*(az > W*.6)*np.clip((L/2-.35-np.abs(x))*4, 0, 1)
     wh = [np.hypot(x-a, y-R) for a in ax_]; fl = S.get("flare", .02)
     if fl:
-        for q in wh: body = smin(body, smax(smax(q-R-.13, az-W-fl, .05), .3-az+y*0, .02), .09)
+        for q in wh: body = smin(body, smax(smax(q-R-.13, az-W-fl, .05), np.maximum(.3-az, S.get('flow', .30)-y), .03), .09)
     arch = np.minimum.reduce([np.maximum(q-R-.065, (W-.36)-az) for q in wh]); body = np.maximum(body, -arch); gh = None
     out = []; add = lambda n, d, m, t, **k: out.append((n, mesh(g, d, m, t, **k)))
     cavity = None; glass = []
@@ -206,7 +206,7 @@ def human(kind):
     f = kind == 1; g = Grid((-.24, -.01, -.42), (.24, 1.86, .42), .0115); o = []; bone = []
     def add(d, m, t, b): r = mesh(g, d, m, t, crease=.3); o.append(("body", r)); bone.append(np.full(len(r[0]), BONES[b]))
     hip, sh, w = .92, 1.43 if not f else 1.39, .185 if not f else .155; hw = .092
-    tor = smin(smin(smin(g.ell((0, 1.24, 0), (.115, .23, w)), g.ell((0, 1.38, 0), (.095, .10, w+.015)), .08), g.ell((.0, 1.0, 0), (.115, .14, .15 if not f else .165)), .09), g.cap((0, 1.40, 0), (.012, 1.52, 0), .052), .05); top = np.maximum(tor-.012-.006*np.sin(g.y*42+g.z*9), np.maximum(.96-g.y, g.y-1.475)); add(top, SHIRT, 620, "torso"); add(np.maximum(tor, 1.46-g.y), SKIN, 90, "torso"); add(np.maximum(tor-.01, np.maximum(g.y-.985, .86-g.y)), PANTS, 220, "torso")
+    tor = smin(smin(smin(g.ell((0, 1.24, 0), (.115, .23, w)), g.ell((0, 1.38, 0), (.095, .10, w+.015)), .08), g.ell((.0, 1.0, 0), (.115, .14, .15 if not f else .165)), .09), g.cap((0, 1.40, 0), (.012, 1.52, 0), .052), .05); top = np.maximum(tor-.012-.0018*np.sin(g.y*42+g.z*9), np.maximum(.96-g.y, g.y-1.475)); add(top, SHIRT, 620, "torso"); add(np.maximum(tor, 1.46-g.y), SKIN, 90, "torso"); add(np.maximum(tor-.01, np.maximum(g.y-.985, .86-g.y)), PANTS, 220, "torso")
     if kind == 2: add(g.box((-.17, 1.24, 0), (.075, .19, .135), .05), ACCENT, 160, "torso")
     if f: sk = np.maximum(np.sqrt(g.x**2+(g.z*.8)**2)-(.115+(.98-g.y)*.17), np.maximum(g.y-1.0, .60-g.y)); add(sk, PANTS, 200, "torso")
     hd = smin(g.ell((.012, 1.655, 0), (.092, .118, .075)), g.ell((.035, 1.60, 0), (.062, .072, .056)), .04); hd = smin(hd, g.ell((.105, 1.642, 0), (.018, .024, .013)), .018); hd = smin(hd, g.sbox((.0, 1.645, .076), (.018, .028, .008), .008), .01); add(np.maximum(hd, 1.505-g.y), SKIN, 420, "head")
