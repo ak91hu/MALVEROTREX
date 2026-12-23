@@ -130,7 +130,7 @@ for el in roads_raw:
     if c in (3, 4): w += 3.6 if c == 4 else 1.8
     if c == 6: w = 3.8
     if c == 7: w = 5.0
-    w = max(w, 4.0)
+    w = max(w, 5.6 if c <= 3 else 4.0)
     over = t.get("bridge") not in (None, "no") and ls.intersects(river)
     r = dict(id=el["id"], g=g, n=el["nodes"] if t.get("oneway") != "-1" else el["nodes"][::-1], c=c, one=one, lanes=lanes, w=w, name=t.get("name", ""), br=None, quay=any(q in t.get("name", "") for q in QUAY) and c < 6)
     if over or (t.get("bridge") not in (None, "no") and any(k in t.get("name", "") for k in ("Margit híd", "Erzsébet híd", "Szabadság híd", "Lánchíd"))):
@@ -343,6 +343,8 @@ for k in LM:
 # ---------------------------------------------------------------- surfaces
 bu = unary_union([g.buffer(1.9, join_style=2) for g in kept_geo]); log("building union")
 drv = [LineString(w["g"]).buffer(w["w"]/2) for w in ways if w["c"] <= 6 and not w["br"]]
+core = unary_union([LineString(w["g"]).buffer(11) for w in ways if w["c"] <= 3])
+drv += [l.buffer(1.9) for l, b in trams if not b and l.intersects(core)]   # street-running tram beds are drivable
 road = unary_union(drv).buffer(4.5).buffer(-4.5).difference(bu).difference(river.buffer(1.5))
 road = road.buffer(-.9).buffer(.9).simplify(.12).intersection(WORLD); log("road area", round(road.area))
 green = []; forest = []
