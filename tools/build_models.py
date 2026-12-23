@@ -217,6 +217,8 @@ def human(kind):
         h_ = (0, hip, s*hw); k = (.012, .50, s*(hw+.004)); an = (-.012, .085, s*(hw+.006)); add(g.cap(h_, k, .082 if not f else .075, .055), PANTS if not f else SKIN, 200, "th"+L_); add(g.cap(k, an, .054, .040), PANTS if not f else SKIN, 170, "sh"+L_); add(np.maximum(smin(g.ell((.05, .035, s*(hw+.008)), (.135, .048, .048)), g.ell((-.03, .06, s*(hw+.006)), (.05, .06, .043)), .03), -g.y+.001), SHOE, 130, "sh"+L_)
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
 JOBS = {"trex": lambda: vehicle(TREX()), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
+for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
+    JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 5200, "wtris": 520, "h": .028}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 1300, "wtris": 70, "h": .04})
 def pack(nm, r):
     names = []; P, N, M, K, F = [], [], [], [], []; base = 0; ranges = []
     order = sorted([(n, q) for n, q in r["parts"] if q is not None], key=lambda a: (a[0] == "wheel", a[0])) if "bone" not in r else [(n, q) for n, q in r["parts"]]
@@ -248,5 +250,5 @@ if __name__ == "__main__":
     j = json.dumps(H, separators=(",", ":")).encode(); j += b" "*(-len(j) % 4); raw = struct.pack("<I", len(j))+j+b"".join(B); z = gzip.compress(raw, 9); open(f"{OUT}/models.bin.gz", "wb").write(z); print("models gz", len(z)//1024, "KB")
     def S(k, cam, tgt, fov, **q): h, m = view[k]; w = next((p[1]//3 for p in h["parts"] if p[0] == "wheel"), None); return shot((*m, w), h.get("axles"), h.get("R"), h.get("tz"), cam, tgt, fov, **q)
     im = [S("trex", (6.2, 2.0, 4.2), (0, .85, 0), 34), S("trex", (-6.2, 2.4, 4.2), (0, .85, 0), 34), S("trex", (0, 1.2, 8.5), (0, .9, 0), 36), S("trex", (8.5, 1.1, 0), (0, .9, 0), 20)]; Image.fromarray(np.concatenate([np.concatenate(im[:2], 1), np.concatenate(im[2:], 1)], 0)).save(f"{OUT}/trex.jpg", quality=90)
-    c = [S(k, (5.2, 1.7, 3.6), (0, .7, 0), 36, W=640, H=380, n=1200000) for k in ("sedan", "hatch", "suv", "van")]+[S("bus", (13, 3, 8), (0, 1.4, 0), 36, W=640, H=380, n=1200000), S("tram", (14, 3, 8), (0, 1.5, 0), 36, W=640, H=380, n=1200000)]; Image.fromarray(np.concatenate([np.concatenate(c[:3], 1), np.concatenate(c[3:], 1)], 0)).save(f"{OUT}/cars.jpg", quality=90)
+    c = [S(k, (5.2, 1.7, 3.6), (0, .7, 0), 36, W=640, H=380, n=1200000) for k in ("sedan", "hatch1", "suv2", "van")]+[S("bus", (13, 3, 8), (0, 1.4, 0), 36, W=640, H=380, n=1200000), S("tram", (14, 3, 8), (0, 1.5, 0), 36, W=640, H=380, n=1200000)]; Image.fromarray(np.concatenate([np.concatenate(c[:3], 1), np.concatenate(c[3:], 1)], 0)).save(f"{OUT}/cars.jpg", quality=90)
     c = [S(k, (3.2, 1.4, 1.8), (0, .92, 0), 30, W=400, H=620, n=700000) for k in ("man", "woman", "youth")]; Image.fromarray(np.concatenate(c, 1)).save(f"{OUT}/people.jpg", quality=90)
