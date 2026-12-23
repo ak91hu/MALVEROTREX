@@ -77,7 +77,7 @@ for el in land:
 frame = box(X0-5, Z0-5, X1+5, Z1+5)
 clip = [l.intersection(frame) for l in lines]
 net = unary_union([frame.exterior]+[c for c in clip if not c.is_empty])
-river_pts = [Point(P(*p)) for p in [(47.4990, 19.0437), (47.4930, 19.0470), (47.5080, 19.0430), (47.4875, 19.0535), (47.5140, 19.0405), (47.5150, 19.0480)]]
+river_pts = [Point(P(*p)) for p in [(47.4990, 19.0437), (47.4930, 19.0470), (47.5080, 19.0430), (47.4875, 19.0535), (47.5140, 19.0405), (47.5150, 19.0455)]]
 river = unary_union([p for p in polygonize(net) if any(p.contains(q) for q in river_pts)]).buffer(0)
 river = max(polys(river), key=lambda p: p.area) if river.geom_type != "Polygon" else river
 river = river.simplify(0.8)
@@ -217,8 +217,16 @@ for p, t in B:
             if q_.area > 40 and q_.buffer(-1.2).area > 15: keep.append((q_, t))
     else: keep.append((p, t))
 B = keep
-LM = {"Országház": "parliament", "Szent István-bazilika": "basilica", "Mátyás-templom": "matthias", "Budavári Palota": "castle", "Halászbástya": "bastion", "Magyar Állami Operaház": "opera", "Nagyvásárcsarnok": "market", "Központi Vásárcsarnok": "market",
-      "Budapest-Keleti": "keleti", "Keleti pályaudvar": "keleti", "Budapest-Nyugati": "nyugati", "Nyugati pályaudvar": "nyugati", "Dohány utcai zsinagóga": "synagogue", "Szépművészeti Múzeum": "finearts", "Műcsarnok": "kunsthalle", "Magyar Nemzeti Múzeum": "museum", "Citadella": "citadella"}
+LM = {  # key: name fragments, known position, radius
+ "parliament": (("Országház",), (47.5071, 19.0457), 220), "basilica": (("bazilika",), (47.5009, 19.0540), 120), "matthias": (("Mátyás", "Nagyboldogasszony"), (47.5019, 19.0343), 90),
+ "castle": (("Budavári Palota",), (47.4962, 19.0396), 300), "bastion": (("Halászbástya",), (47.5021, 19.0349), 160), "opera": (("Opera",), (47.5028, 19.0583), 120),
+ "market": (("Vásárcsarnok", "vásárcsarnok"), (47.4871, 19.0586), 150), "keleti": (("Keleti",), (47.5003, 19.0839), 200), "nyugati": (("Nyugati",), (47.5106, 19.0575), 160),
+ "synagogue": (("zsinagóga", "Zsinagóga"), (47.4959, 19.0607), 90), "finearts": (("Szépművészeti",), (47.5160, 19.0765), 160), "kunsthalle": (("Műcsarnok",), (47.5139, 19.0789), 120),
+ "museum": (("Nemzeti Múzeum",), (47.4911, 19.0627), 120), "citadella": (("Citadella",), (47.4868, 19.0465), 200)}
+def lm_key(nm, x, z):
+    for k, (fr, c, r) in LM.items():
+        q = P(*c)
+        if any(f in nm for f in fr) and math.hypot(x-q[0], z-q[1]) < r: return k
 names = collections.Counter(); lms = []
 STONE = {"parliament", "basilica", "matthias", "castle", "opera", "museum", "finearts", "kunsthalle", "synagogue"}
 simp = []
@@ -294,7 +302,7 @@ def enc(c):  # delta encode, 5 cm units
 bout = []; cells = 0; kept_geo = []
 for i, (p, t) in enumerate(B):
     h, lv, st, rh = info[i]; ow = t.get("_owner") or t.get("name", "")
-    key = next((v for k, v in LM.items() if k.lower() == ow.lower() or k in ow and len(ow) < len(k)+22), None)
+    key = lm_key(ow, p.centroid.x, p.centroid.y)
     mh = num(t.get("min_height"), 0) or 0
     if not mh and t.get("building:min_level"): mh = (num(t["building:min_level"], 0) or 0)*3.6
     fl = edge_flags(i, p); own = random.Random(int(p.centroid.x*3)*17+int(p.centroid.y*3))
@@ -323,13 +331,13 @@ for i, (p, t) in enumerate(B):
     if t.get("shop") or t.get("amenity") in ("restaurant", "cafe", "bar", "pub"): rec["sh"] = 1
     bout.append(rec); kept_geo.append(p)
 log("buildings out", len(bout), "landmarks", dict(names), "styles", collections.Counter(r["s"] for r in bout), "roofs", collections.Counter(r["k"] for r in bout))
-for k in set(LM.values()):
+for k in LM:
     g = [kept_geo[i] for i, r in enumerate(bout) if r.get("lm") == k]
     if g:
         u_ = unary_union([x.buffer(.6) for x in g]); m = u_.minimum_rotated_rectangle; c = list(m.exterior.coords)
-        a, b = np.subtract(c[1], c[0]), np.subtract(c[2], c[1]); la, lb = np.hypot(*a), np.hypot(*b)
+        a, b = np.subtract(c[1], c[0]), np.subtract(c[2], c[1]); la, lb = float(np.hypot(*a)), float(np.hypot(*b))
         if lb > la: a, la, lb = b, lb, la
-        lms.append(dict(k=k, x=round(m.centroid.x, 1), z=round(m.centroid.y, 1), a=round(math.atan2(a[1], a[0]), 4), w=round(la, 1), d=round(lb, 1), y=round(ground(m.centroid.x, m.centroid.y), 1)))
+        lms.append(dict(k=k, x=round(m.centroid.x, 1), z=round(m.centroid.y, 1), a=round(math.atan2(a[1], a[0]), 4), w=round(la, 1), d=round(lb, 1), y=round(float(ground(m.centroid.x, m.centroid.y)), 1)))
         log("landmark", lms[-1])
 
 # ---------------------------------------------------------------- surfaces
