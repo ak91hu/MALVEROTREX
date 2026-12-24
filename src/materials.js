@@ -1,6 +1,6 @@
 // Node materials: streets, facades with parallax and breakable cells, car paint with chips, glass, props, water, sky.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, fwidth, normalViewGeometry, positionView, saturate, sign, attribute, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, modelWorldMatrix, mod, normalWorldGeometry, normalLocal, normalize, positionLocal, positionWorld, positionGeometry, positionPrevious, pow, reflect, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, fog, normalView, positionViewDirection, faceDirection, uv, instanceColor, log2, Loop, Break, mrt, sqrt, cross, time, screenUV, viewportDepthTexture } from 'three/tsl';
+import { Fn, If, normalGeometry, abs, fwidth, normalViewGeometry, positionView, saturate, sign, attribute, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, modelWorldMatrix, mod, normalWorldGeometry, normalLocal, normalize, positionLocal, positionWorld, positionGeometry, positionPrevious, pow, reflect, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, fog, normalView, positionViewDirection, faceDirection, uv, instanceColor, log2, Loop, Break, mrt, sqrt, cross, time, screenUV, viewportDepthTexture } from 'three/tsl';
 import { G } from './core.js';
 import { openingTex } from './kit.js';
 
@@ -201,7 +201,7 @@ const AM = () => attribute('aM', 'vec4').xyz.mul(255);
 function carMat(opts) {
   const m = finish(new THREE.MeshPhysicalNodeMaterial()), ud = (k, t) => uniform(t).onObjectUpdate(({ object }) => object.userData[k]);
   const aM = AM().toVarying(), id = floor(aM.x.add(.5)), isPaint = id.lessThan(.5), D = opts.deform ? attribute('aD', 'vec2').toVarying() : vec2(0), PL = (opts.deform ? attribute('aP', 'vec3') : positionGeometry).toVarying(), dmg = D.x, occ = aM.z.div(255), lite = q.name === 'Low';
-  const paint = opts.inst ? vec3(instanceColor) : ud('paint', new THREE.Color(1, 1, 1)), L = opts.inst ? vec4(U.night, U.night.mul(.35), 0, 0) : ud('lights', new THREE.Vector4()), layer = ud('skin', -1);
+  const C4 = opts.batch ? attribute('cC', 'vec4').toVarying() : null, paint = C4 ? C4.xyz : opts.inst ? vec3(instanceColor) : ud('paint', new THREE.Color(1, 1, 1)), L = opts.inst ? vec4(U.night, U.night.mul(.35), 0, 0) : ud('lights', new THREE.Vector4()), layer = C4 ? C4.w.add(.5).floor() : ud('skin', -1);
   const an = abs(normalize((opts.deform ? attribute('aQ', 'vec4').xyz : attribute('normal', 'vec3')).toVarying())), top = an.y.greaterThan(max(an.x, an.z)), sideV = an.z.greaterThanEqual(an.x), pu = select(top, PL.xz, select(sideV, PL.xy, PL.zy)), dx = dFdx(PL).toVar(), dy = dFdy(PL).toVar(), px = max(length(dx), length(dy)).max(1e-5), sz = sign(PL.z);
   const NV = normalize(normalViewGeometry);
   const S = Fn(() => { // joints, lamps, trim and pressed lines, drawn from distance maps so every edge stays sharp
@@ -231,7 +231,8 @@ function carMat(opts) {
   }
   alb = alb.mul(occ.mul(.55).add(.45)); // dirt and lost bounce light in the recesses
   const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = K.em.add(vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0))))).add(vec3(1, .004, .002).mul(select(tl, L.y.mul(1.7).add(.05).mul(smoothstep(.12, .3, abs(fract(PL.y.mul(19)).sub(.5))).mul(.8).add(.2)), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.75, .5, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
-  m.colorNode = opts.inst ? own(alb) : alb; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.028); m.normalNode = K.wn; m.clearcoatNormalNode = K.wn;
+  if (C4) m.positionNode = Fn((_, b) => { const p = vec4(positionGeometry, 1), at = k => [0, 1, 2].map(i => attribute(k + i, 'vec4')), M = at('c'); if (b.needsPreviousData()) positionPrevious.assign(vec3(...at('p').map(q => dot(q, p)))); normalLocal.assign(vec3(...M.map(q => dot(q.xyz, normalGeometry)))); return vec3(...M.map(q => dot(q, p))); })();
+  m.colorNode = opts.inst && !C4 ? own(alb) : alb; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.028); m.normalNode = K.wn; m.clearcoatNormalNode = K.wn;
   const fl = noise(pu.mul(9)).a.sub(.5); m.roughnessNode = rgh.add(select(isPaint, fl.mul(.08), float(0))).clamp(.03, 1); // flakes in the base coat
   m.aoNode = occ; return m;
 }
@@ -297,7 +298,7 @@ export function skyMat(tex, k = 1) {
 
 export function makeMaterials(tex, quality, city) {
   T = tex; q = quality; lampGrid(city); skyMap(city); U.open = openingTex();
-  const M = { blob: blobMat(), ground: fixed(groundMat()), building: fixed(buildingMat(city, false)), inner: fixed(buildingMat(city, true)), kit: fixed(buildingMat(city, false, true)), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), people: pedMat, water: fixed(waterMat()), far: fixed(farMat()) };
-  M.setStreet = t => { for (const m of [M.car, M.carInst, M.glass]) m.envMap = t; }; return M;
+  const M = { blob: blobMat(), ground: fixed(groundMat()), building: fixed(buildingMat(city, false)), inner: fixed(buildingMat(city, true)), kit: fixed(buildingMat(city, false, true)), car: carMat({ deform: true }), carInst: carMat({ inst: true }), carBatch: carMat({ inst: true, batch: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), people: pedMat, water: fixed(waterMat()), far: fixed(farMat()) };
+  M.setStreet = t => { for (const m of [M.car, M.carInst, M.carBatch, M.glass]) m.envMap = t; }; return M;
 }
 export { noise as noiseNode, spill, h21, h11, mcS, mnS };

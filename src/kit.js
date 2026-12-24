@@ -1,7 +1,7 @@
 // Solid facade pieces: every bay near the camera gets real reveals, casements, ledges, balconies and shopfronts instead of a flat wall.
 import * as THREE from 'three/webgpu';
 import { MOD } from './city.js';
-import { G } from './core.js';
+import { G, Batch } from './core.js';
 
 const W = 3.3, HU = 3.9, HG = 4.6, C = W / 2; // nominal bay in metres, shared with tools/build_facades.py
 // Openings cut out of the flat wall, in metres from the bay's centre line: x0, x1, y0, y1, arched, bay height
@@ -104,12 +104,12 @@ export function buildKit(m, lvl) { const k = new Kit(m >= EAVE ? 1 : (O[m]?.[5] 
 const FLAT = new Set([MOD.blank, MOD.ashlar]);
 export class Kits {
   constructor(scene, city, Q, mat, centre) {
-    this.city = city; this.R = Q.kit; this.rn = Q.kitN; this.centre = centre; centre.value.set(0, 0, this.R); this.s = []; const cap = Math.round(Q.kit * 9);
-    for (const m of [...MODS, EAVE, PIPE]) this.s[m] = [0, 1].map(l => { const g = buildKit(m, l), ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 16), 16); ['iA', 'iB', 'iC', 'iD'].forEach((a, j) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(ib, 4, j * 4))); g.instanceCount = 0; const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.visible = false; scene.add(o); return { o, g, ib, n: 0, cap }; });
+    this.city = city; this.R = Q.kit; this.rn = Q.kitN; this.centre = centre; centre.value.set(0, 0, this.R); this.s = []; const cap = Math.round(Q.kit * 9), L = [...MODS, EAVE, PIPE].flatMap(m => [[m, 0], [m, 1]]);
+    this.b = new Batch(scene, L.map(([m, l]) => buildKit(m, l)), L.map(() => cap), mat, [16, ['iA', 4, 0], ['iB', 4, 4], ['iC', 4, 8], ['iD', 4, 12]], false); L.forEach(([m, l], i) => { (this.s[m] ||= [])[l] = this.b.parts[i]; });
   }
   refill(x, z, near) {
-    const { city, R, s } = this, C = city.cells, R2 = (R + .05) ** 2, n2 = this.rn ** 2; this.centre.value.set(x, z, R); for (const a of s) if (a) for (const l of a) l.n = 0;
-    const put = (m, l, w, b, ox, oy, oz, rx, rz, h, idx, mL, mR, row, e) => { let q = s[m][l]; if (q.n >= q.cap) return; const A = q.ib.array, o = q.n++ * 16; A[o] = ox; A[o + 1] = oy; A[o + 2] = oz; A[o + 3] = b.i; A[o + 4] = rx; A[o + 5] = rz; A[o + 6] = h; A[o + 7] = idx; A[o + 8] = mL; A[o + 9] = mR; A[o + 10] = row; A[o + 11] = e; A[o + 12] = w.nb; };
+    const { city, R, s } = this, C = city.cells, R2 = (R + .05) ** 2, n2 = this.rn ** 2; this.centre.value.set(x, z, R); this.b.begin();
+    const put = (m, l, w, b, ox, oy, oz, rx, rz, h, idx, mL, mR, row, e) => { let q = s[m][l]; if (q.n >= q.cap) return; const A = q.a, o = q.n++ * 16; A[o] = ox; A[o + 1] = oy; A[o + 2] = oz; A[o + 3] = b.i; A[o + 4] = rx; A[o + 5] = rz; A[o + 6] = h; A[o + 7] = idx; A[o + 8] = mL; A[o + 9] = mR; A[o + 10] = row; A[o + 11] = e; A[o + 12] = w.nb; };
     city.wallsNear(x, z, R, w => {
       if (w.f === 1 || (x - w.ax) * w.nx + (z - w.az) * w.nz < -.5) return; const b = city.B[w.b], cw = w.L / w.nb; if (cw < 1.2 || b.c > 3) return; city.mitre(b, w); const tx = (w.bx - w.ax) / w.L, tz = (w.bz - w.az) / w.L, eave = city.eave(b, w);
       for (let c = 0; c < w.nb; c++) {
@@ -118,7 +118,7 @@ export class Kits {
         if (eave > .6) put(EAVE, l, w, b, ox, b.y + b.h, oz, rx, rz, 1, w.base + (b.lv - 1) * w.nb + c, 0, 0, 99, eave); if (c === 0 && w.L > 7 && !b.m && eave > .1) put(PIPE, l, w, b, ox, b.y, oz, rx, rz, b.h - .5, w.base, 0, 0, 98, eave);
       }
     });
-    for (const a of s) if (a) for (const l of a) { l.o.visible = l.n > 0; l.g.instanceCount = l.n; if (l.n) { l.ib.clearUpdateRanges(); l.ib.addUpdateRange(0, l.n * 16); l.ib.needsUpdate = true; } }
+    this.b.flush();
   }
-  get count() { let n = 0, t = 0, d = 0; for (const a of this.s) if (a) for (const l of a) if (l.n) { d++; n += l.n; t += l.n * l.g.index.count / 3; } return { bays: n, tris: t, draws: d }; }
+  get count() { let n = 0, t = 0, d = 0; for (const a of this.s) if (a) for (const l of a) if (l.n) { d++; n += l.n; t += l.n * l.c / 3; } return { bays: n, tris: t, draws: d }; }
 }

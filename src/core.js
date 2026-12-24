@@ -9,12 +9,28 @@ export const rnd = (a = 1, b) => { seed = (Math.imul(seed, 1664525) + 1013904223
 export const pick = a => a[(rnd() * a.length) | 0];
 export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+// Many shapes of one material as one scene object: shared vertex and index buffers, copies packed shape after shape, so the renderer prepares and binds only once. Without WebGPU each shape stays its own object.
+export class Batch {
+  constructor(scene, geos, caps, mat, lay, shadow) { // lay: [name, size, offset] of the values a copy carries after its stride, or null for plain matrices
+    const S = this.S = lay ? lay[0] : 16; this.parts = geos.map((g, i) => ({ n: 0, cap: caps[i], a: new Float32Array(caps[i] * S), s: 0, c: g.index.count }));
+    this.sets = (G.webgpu ? [geos.map((_, i) => i)] : geos.map((_, i) => [i])).map(L => {
+      const g = lay ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(), at = new Map(), src = [], cap = L.reduce((s, i) => s + caps[i], 0); let nv = 0, ni = 0; for (const i of L) { const P = geos[i].attributes.position; if (!at.has(P.array)) { at.set(P.array, nv); src.push(geos[i]); nv += P.count; } this.parts[i].s = ni; ni += geos[i].index.count; }
+      for (const k in src[0].attributes) { const a = src[0].attributes[k], out = new a.array.constructor(nv * a.itemSize); let p = 0; for (const o of src) { out.set(o.attributes[k].array, p); p += o.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize, a.normalized)); }
+      const ix = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); for (const i of L) { const s = geos[i].index.array, v = at.get(geos[i].attributes.position.array), p = this.parts[i].s; for (let j = 0; j < s.length; j++) ix[p + j] = s[j] + v; } g.setIndex(new THREE.BufferAttribute(ix, 1));
+      let m, b; if (lay) { b = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * S), S); for (const [k, n, o] of lay.slice(1)) g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, n, o)); m = new THREE.Mesh(g, mat); } else { m = new THREE.InstancedMesh(g, mat, cap); b = m.instanceMatrix; b.clone = () => b; }
+      m.batch = G.webgpu; m._multiDrawBytesPerElement = 1; m._mergedDrawStarts = []; m._mergedDrawCounts = []; m._mergedDrawInstanceCounts = []; m.frustumCulled = m.visible = false; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return { m, b, L: L.map(i => this.parts[i]) };
+    });
+  }
+  begin() { for (const p of this.parts) p.n = 0; }
+  flush() { const S = this.S; for (const { m, b, L } of this.sets) { let n = 0, d = 0; for (const p of L) if (p.n) { b.array.set(p.a.subarray(0, p.n * S), n * S); m._mergedDrawStarts[d] = p.s; m._mergedDrawCounts[d] = p.c; m._mergedDrawInstanceCounts[d++] = p.n; n += p.n; } m._mergedDrawCount = d; m.visible = n > 0; if (m.isInstancedMesh) m.count = n; else m.geometry.instanceCount = n; if (n) { b.clearUpdateRanges(); b.addUpdateRange(0, n * S); b.needsUpdate = true; } } }
+}
+
 // Quality tiers. Low is tuned for integrated graphics.
 export const TIERS = {
-  low: { kit: 60, kitN: 20, name: 'Low', px: 0.72e6, up: .78, tex: 512, fac: 256, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
-  medium: { kit: 90, kitN: 45, name: 'Medium', px: 1.9e6, up: .74, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
-  high: { kit: 140, kitN: 80, name: 'High', px: 2.1e6, up: 1, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
-  ultra: { kit: 190, kitN: 130, name: 'Ultra', px: 3.7e6, up: 1, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
+  low: { kit: 60, kitN: 20, name: 'Low', px: 0.72e6, up: .66, lod: 380, tex: 512, fac: 256, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
+  medium: { kit: 90, kitN: 45, name: 'Medium', lod: 480, px: 1.9e6, up: .74, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
+  high: { kit: 140, kitN: 80, name: 'High', lod: 640, px: 2.1e6, up: 1, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
+  ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
 };
 
 const b64 = id => { const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
