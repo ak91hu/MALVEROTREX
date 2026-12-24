@@ -122,7 +122,7 @@ def vehicle(S):
             return dict(parts=[("body", hullm)]+wheel(R, S["ww"], S["rim"], S["spokes"], False, S["wtris"], S.get("wstyle", 0)), axles=ax_, R=R, tz=S["tz"], L=L, W=S["W"], H=H)
         for nm, q in win:
             pane = np.maximum(np.maximum(gh+.006, -(gh+.006+1.9*g.h)), q)
-            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=.16 if D else None, sharp=((gh+.006, q),))
+            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=S.get("edge", .13)*1.25 if D else None, sharp=((gh+.006, q),))
         trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-.028, -(wins-.001))); shell = np.maximum(shell, -(wins-.022)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07, sharp=((gh+.001, wins-.028), (gh+.001, .001-wins))); frame = ((gh, wins-.022),)
     else: ext = body; frame = ()
     for b in S.get("cut", []): body = smax(body, -g.box(*b), .03)
@@ -237,7 +237,7 @@ def human(kind):
         a = (0, sh, s*(w+.02)); e = (-.005, 1.16, s*(w+.055)); wr = (.02, .93, s*(w+.065)); add(g.cap(a, e, .053, .042), SHIRT, 170, "ua"+L_); add(g.cap(e, wr, .040, .030), SHIRT if kind != 1 else SKIN, 130, "fa"+L_); add(smin(g.ell((.025, .875, s*(w+.068)), (.030, .055, .016)), g.cap((.04, .90, s*(w+.06)), (.06, .86, s*(w+.055)), .010), .015), SKIN, 110, "fa"+L_)
         h_ = (0, hip, s*hw); k = (.012, .50, s*(hw+.004)); an = (-.012, .085, s*(hw+.006)); add(g.cap(h_, k, .082 if not f else .075, .055), PANTS if not f else SKIN, 200, "th"+L_); add(g.cap(k, an, .054, .040), PANTS if not f else SKIN, 170, "sh"+L_); add(np.maximum(smin(g.ell((.05, .035, s*(hw+.008)), (.135, .048, .048)), g.ell((-.03, .06, s*(hw+.006)), (.05, .06, .043)), .03), -g.y+.001), SHOE, 130, "sh"+L_)
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
-JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 21000, "wtris": 2400, "edge": .22}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
+JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 15000, "wtris": 2000, "edge": .34}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
