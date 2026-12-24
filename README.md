@@ -4,7 +4,7 @@ A browser driving game on the real streets of Budapest. You are locked in the ca
 
 **Play it in the browser: [malverotrex.pages.dev](https://malverotrex.pages.dev)**
 
-Or keep it: the whole game is also one file, [`index.html`](index.html) (about 32 MB). Download it, open it in a current Chrome or Edge, and drive. There is nothing to install, and that file loads nothing from the network.
+Or keep it: the whole game is also one file, [`index.html`](index.html) (about 42 MB). Download it, open it in a current Chrome or Edge, and drive. There is nothing to install, and that file loads nothing from the network.
 
 ## What is in it
 
@@ -13,6 +13,7 @@ Or keep it: the whole game is also one file, [`index.html`](index.html) (about 3
 - **Damage that adds up.** Metal dents where it is hit, paint chips to primer and bare steel, windscreens craze before they burst, bonnets and doors work loose and fly off. Sliding wheels leave tyre marks on the road.
 - **Buildings that open up.** Facades lose plaster, then bricks. Take out enough of a ground floor and the building comes down.
 - **A living street.** Traffic that obeys the lights, trams on their rails, buses, parked cars, and pedestrians who jump clear.
+- **People and vehicles that hold up close.** Twelve different pedestrians with real faces, eyes that blink, hair and clothes. The truck, cars, van and tram have real panels, lamps, windows and interiors, and still come apart piece by piece.
 - **Recorded sound.** Engines, tyres on asphalt and setts, brakes, crashes, breaking glass and masonry, sirens, bells and the city around you are real recordings, placed in the street with echo and distance.
 - **Two challenges.** City sprint sends you from landmark to landmark against the clock. Rampage gives you 90 seconds to break as much as you can.
 - Day, golden hour and night, and four graphics levels: Low, Medium, High and Ultra.
@@ -65,9 +66,9 @@ The heavy work runs on GitHub Actions: map, facades, textures, vehicles, people,
 | --- | --- |
 | `index.html` | The finished game in one file |
 | `src/` | The game's source |
-| `assets/` | Generated map, models, people and textures |
+| `assets/` | Generated map, models, people, textures, sounds and radio songs |
 | `tools/` | Generators, bundler and tests |
-| `.github/workflows/` | `data`, `city`, `facades`, `textures` and `models` make the assets, `build` makes and tests the game |
+| `.github/workflows/` | `data`, `city`, `facades`, `textures`, `models`, `vehicles`, `people` and `audio` make the assets, `build` makes and tests the game |
 
 ## Credits
 
