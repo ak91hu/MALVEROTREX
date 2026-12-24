@@ -285,6 +285,61 @@
      120
     ]
    ]
+  ],
+  "v_land": [
+   "q=high&t=day&play",
+   [
+    [
+     "land_parl_river",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-770,-700);look([-770,14,-700],[-457,42,-790],46);",
+     24
+    ],
+    [
+     "land_parl_square",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-318,-800);look([-318,Y(-318,-800)+3,-800],[-457,38,-786],72);",
+     24
+    ],
+    [
+     "land_basilica",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(40,-72);look([52,Y(52,-74)+3,-74],[152,46,-90],66);",
+     24
+    ],
+    [
+     "land_castle",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-620,430);look([-600,26,400],[-954,70,464],42);",
+     24
+    ],
+    [
+     "land_matthias",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-1262,-150);look([-1262,Y(-1262,-150)+5,-150],[-1331,98,-222],62);",
+     24
+    ],
+    [
+     "land_bastion",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-1215,-250);look([-1212,70,-240],[-1290,76,-257],60);",
+     24
+    ],
+    [
+     "land_heroes",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(1868,-1618);look([1866,Y(1866,-1616)+3,-1616],[1925,Y(1925,-1672)+17,-1672],58);",
+     24
+    ],
+    [
+     "land_chain",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(-500,120);look([-590,13,190],[-720,20,60],58);",
+     24
+    ],
+    [
+     "land_keleti",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(2270,-60);look([2275,Y(2275,-60)+5,-60],[2402,34,-52],60);",
+     24
+    ],
+    [
+     "land_market",
+     "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(420,1420);look([425,Y(425,1420)+5,1420],[500,26,1470],64);",
+     24
+    ]
+   ]
   ]
  }
 }
