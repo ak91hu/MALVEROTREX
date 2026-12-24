@@ -219,7 +219,7 @@ def shade(P,N,F,ext=2.2,eps=.022,mid=None): # open sky seen from every vertex, b
 def inside(V): # faces of the mouth cavity, never seen
     neck=V[SK['joints'][SK['bones']['head']['head']]].mean(0); F=BF[:,:,0]; h=(V[F][:,:,1].min(1)>neck[1]-.3); G=F[h]; n=np.zeros_like(V); fn=np.cross(V[G[:,1]]-V[G[:,0]],V[G[:,2]]-V[G[:,0]])
     for k in range(3): np.add.at(n,G[:,k],fn)
-    n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); u=np.unique(G); m=np.zeros(len(V),int); m[u]=np.arange(len(u)); a=np.zeros(len(V)); a[u]=shade(V[u]*.1,n[u],m[G],.5,.006,(neck+[0,1,.3])*.1); return h&(a[F]<.012).all(1)&(abs(V[F][:,:,0])<.33).all(1)&(V[F][:,:,2]>neck[2]+.15).all(1)
+    n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); u=np.unique(G); m=np.zeros(len(V),int); m[u]=np.arange(len(u)); a=np.zeros(len(V)); a[u]=shade(V[u]*.1,n[u],m[G],.5,.006,(neck+[0,1,.3])*.1); return h&(a[F]<.012).all(1)&(abs(V[F][:,:,0])<.33).all(1)&(V[F][:,:,2]>neck[2]+.15).all(1),np.where(np.isin(np.arange(len(V)),u),(a/.2).clip(0,1),1)
 def normals(P,F):
     n=np.zeros_like(P); fn=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]])
     for k in range(3): np.add.at(n,F[:,k],fn)
@@ -233,7 +233,7 @@ def make(c):
     global BW; V=relax(body(c)); M=[] # pieces: P uv F W kind picture; W ends with the way each point moves (z, y) when the eyes close
     E=np.zeros((len(V),2))
     for q in ('left','right'): i,d=target(f'expression/units/caucasian/eye-{q}-closure.target'); E[i]+=d[:,[2,1]]
-    BW=np.hstack([BW[:,:NB],E])
+    ins,cav=inside(V); BW=np.hstack([BW[:,:NB],E,cav[:,None]])
     cut=set(); skin=brows(img(zf(SYS).get(next(k for k in zf(SYS).f if k.startswith('skins/'+c['skin']+'/') and k.endswith('.png')))),c['brow'],V); hip=V[SK['joints'][SK['bones']['upperleg01.L']['head']]].mean(0)[1]; dr=ImageDraw.Draw(skin)
     for q in BF[((abs(V[BF[:,:,0]][:,:,1]-hip)<1.7)&(abs(V[BF[:,:,0]][:,:,0])<2.4)).all(1)]: dr.polygon([(BT[k][0]*skin.width,(1-BT[k][1])*skin.height) for k in q[:,1]],fill=(30,30,34)) # shorts
     def add(ref,kind,k,fn):
@@ -245,8 +245,8 @@ def make(c):
     if 'hat' in c: add(c['hat'][0],HAT,'clothes',c['hat'][1]); p,t,f,w,k,m=M[-2]; H=M[-1]; p,h=under(p,f[:,:,0],H[0],H[2][:,:,0],.6,.25); M[-2]=(p,t,f[~h],w,k,m)
     add('eyelashes01',LASH,'eyelashes',None); t=open(core('eyes/high-poly/high-poly.mhclo'),encoding='utf8').read(); _,T,F=loadobj(core('eyes/high-poly/high-poly.obj')); P,W,*_=fit(t,V); F=F[~((T[F[:,:,1]][:,:,0]>.87)&(T[F[:,:,1]][:,:,1]<.13)).all(1)]; W[:,NB:]=0; M.append((P,T,F,W,EYE,tint(img(core('eyes/materials/brown_eye.png')),iris(c.get('eye',[.36,.22,.13])))))
     if True: # a phone in the right hand, folded away until it is used
-        j=lambda n,e:V[SK['joints'][SK['bones'][n][e]]].mean(0); u=j('finger3-1.R','head')-j('wrist.R','head'); u/=np.linalg.norm(u); v=j('finger2-1.R','head')-j('finger5-1.R','head'); v-=u*(u@v); v/=np.linalg.norm(v); n=np.cross(u,v); n*=np.sign(n@(j('finger3-2.R','tail')-j('finger3-1.R','head'))); o=j('finger3-1.R','head')+n*.33+u*.25; P=np.array([o+u*a*.74+v*b*.36+n*c*.04 for c in (-1,1) for a in (-1,1) for b in (-1,1)]); q=[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]; vi=np.array([p for a in q for p in a]); T=np.array([[.05,.05],[.05,.95],[.95,.95],[.95,.05]]*6)*[.5,1]+[[.5*(k==1),0] for k in range(6) for _ in range(4)]; F=np.array([[(4*k+a,4*k+a) for a in t] for k in range(6) for t in ((0,1,2),(0,2,3))]); W=np.zeros((24,NB+2)); W[:,KEEP.index('wrist.R')]=1; m=np.zeros((64,64,3),np.uint8)+18; m[4:60,36:60]=[150,175,205]; m[10:22,38:58]=[225,228,232]; m[26:54:6,38:54]=[90,100,120]; M.append((P[vi],T,F,W,PHONE,Image.fromarray(m)))
-    keep=~np.isin(BF[:,:,0],list(cut)).any(1)&~inside(V); BB=BF[keep]; nc=len(c['cloth']); V0=V
+        j=lambda n,e:V[SK['joints'][SK['bones'][n][e]]].mean(0); u=j('finger3-1.R','head')-j('wrist.R','head'); u/=np.linalg.norm(u); v=j('finger2-1.R','head')-j('finger5-1.R','head'); v-=u*(u@v); v/=np.linalg.norm(v); n=np.cross(u,v); n*=np.sign(n@(j('finger3-2.R','tail')-j('finger3-1.R','head'))); o=j('finger3-1.R','head')+n*.33+u*.25; P=np.array([o+u*a*.74+v*b*.36+n*c*.04 for c in (-1,1) for a in (-1,1) for b in (-1,1)]); q=[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]; vi=np.array([p for a in q for p in a]); T=np.array([[.05,.05],[.05,.95],[.95,.95],[.95,.05]]*6)*[.5,1]+[[.5*(k==1),0] for k in range(6) for _ in range(4)]; F=np.array([[(4*k+a,4*k+a) for a in t] for k in range(6) for t in ((0,1,2),(0,2,3))]); W=np.zeros((24,NB+3)); W[:,KEEP.index('wrist.R')]=1; m=np.zeros((64,64,3),np.uint8)+18; m[4:60,36:60]=[150,175,205]; m[10:22,38:58]=[225,228,232]; m[26:54:6,38:54]=[90,100,120]; M.append((P[vi],T,F,W,PHONE,Image.fromarray(m)))
+    keep=~np.isin(BF[:,:,0],list(cut)).any(1)&~ins; BB=BF[keep]; nc=len(c['cloth']); V0=V
     for i in range(nc): V,h=under(V,BB[:,:,0],M[i][0],M[i][2][:,:,0]); BB=BB[~h]
     if nc>1: p,t,f,w,k,m=M[1]; p,h=under(p,f[:,:,0],M[0][0],M[0][2][:,:,0]); M[1]=(p,t,f[~h],w,k,m)
     if 'skirt' in c: # cloth hanging from the hips swings with both legs
@@ -286,7 +286,7 @@ def make(c):
     F=np.concatenate(F2); fk=K[F[:,0]]; o=np.round(P/2e-5).astype(np.int64); _,wi=np.unique(np.concatenate([o,K[:,None]],1),axis=0,return_inverse=True); wi=wi.reshape(-1); fn=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); N=np.zeros((wi.max()+1,3))
     for k in range(3): np.add.at(N,wi[F[:,k]],fn)
     N=N[wi]; N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
-    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.65+d/np.linalg.norm(d,axis=1,keepdims=True)*.35; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8; E=np.zeros((len(P),4)); E[:,:2]=W[:,NB:]*[1e3/127,1e3/127]
+    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.65+d/np.linalg.norm(d,axis=1,keepdims=True)*.35; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8; E=np.zeros((len(P),4)); E[:,:2]=W[:,NB:NB+2]*1e3/127; AO=np.where(K==SKINC,AO*(.1+.9*W[:,NB+2]),AO)
     va=np.zeros(len(P)); fa=np.linalg.norm(fn,axis=1); [np.add.at(va,F[:,k],fa) for k in range(3)]; q=cKDTree(P).query_pairs(.035,output_type='ndarray'); B=N*va[:,None]; Sn=B.copy(); w_=va.copy()
     for a,b in ((0,1),(1,0)):
         w_+=np.bincount(q[:,a],va[q[:,b]],len(P)); Sn+=np.stack([np.bincount(q[:,a],B[q[:,b],k],len(P)) for k in range(3)],1)
