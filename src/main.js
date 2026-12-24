@@ -1,7 +1,7 @@
 // MALVEROTREX: start-up, main loop, camera and game rules.
 import * as THREE from 'three/webgpu';
 import earcut from 'earcut';
-import { G, TIERS, clamp, damp, lerp, rnd, wrapPi, gunzip, loadTextures, loadModels, V3 } from './core.js';
+import { G, TIERS, clamp, damp, lerp, rnd, wrapPi, gunzip, loadTextures, loadModels, loadPeople, V3 } from './core.js';
 import { City } from './city.js';
 import { makeMaterials, U, spill } from './materials.js';
 import { Physics, DT } from './physics.js';
@@ -68,7 +68,7 @@ async function boot() {
   let win = [], slow = 0; G.adapt = (ms, cpu) => { // automatic setting only: fewer pixels when the card cannot keep up, a lighter tier next time if that is not enough
     win.push([ms, cpu]); if (win.length < 150) return; const mid = k => win.map(v => v[k]).sort((a, b) => a - b)[75], m = mid(0), c = mid(1); win = []; slow = m > 21 && c < m * .8 ? slow + 1 : 0; if (slow < 2) return; slow = 0; if (pxk > .75) { pxk *= .85; size(); console.info('render scale', pxk.toFixed(2), 'median frame', m.toFixed(1), 'ms'); } else if (m > 27) { const n = { ultra: 'high', high: 'medium', medium: 'low' }[tier]; if (n) store.set('auto', n); }
   };
-  await ui.load(.05, 'Unfolding the map of Budapest'); const [cb, models] = await Promise.all([gunzip('city'), loadModels()]); if (tier === 'low' && models.trexl) models.trex = models.trexl; G.models = models; const txt = new TextDecoder().decode(cb); initSpecs(models); const D = JSON.parse(txt); await ui.load(.12, 'Drawing 10,000 buildings'); const city = G.city = new City(D); await ui.load(.18, 'Laying asphalt and plaster');
+  await ui.load(.05, 'Unfolding the map of Budapest'); const [cb, models, people] = await Promise.all([gunzip('city'), loadModels(), loadPeople()]); G.people = people; if (tier === 'low' && models.trexl) models.trex = models.trexl; G.models = models; const txt = new TextDecoder().decode(cb); initSpecs(models); const D = JSON.parse(txt); await ui.load(.12, 'Drawing 10,000 buildings'); const city = G.city = new City(D); await ui.load(.18, 'Laying asphalt and plaster');
   const T = await loadTextures(Q, f => ui.load(.18 + f * .27)); const world = G.world = new World(scene, city, Q); G.mat = makeMaterials(T, Q, city); await ui.load(.46, 'Bolting on the bumpers'); G.phys = await Physics.create(city); G.fx = new Fx(scene, Q); world.statics(); await ui.load(.55, 'Hiring pedestrians');
   const game = G.game = new Game(), meta = JSON.parse($('sky').textContent), stage = G.stage = new Stage(r, scene, cam, Q, T, meta); await stage.setTime(args.get('t') || store.get('time', 'day')); stage.build(); await ui.load(.60, 'Building the streets'); const wk = world.startWorker(WORKER, JSON.parse(txt)); await wk;
   const paint = store.get('paint', 0), n0 = city.nearestEdge(-352, 28, 200, 4); let sp = city.at(n0.e, n0.s, 1.5), sa = Math.atan2(sp.dz, sp.dx); const at = args.get('at'); if (at) { const [x, z, a] = at.split(',').map(Number), n = city.nearestEdge(x, z, 200, 5); sp = city.at(n.e, n.s, 1.5); sa = a !== undefined && !isNaN(a) ? a : Math.atan2(sp.dz, sp.dx); }
