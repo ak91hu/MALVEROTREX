@@ -1,5 +1,5 @@
-"""Cuts, cleans and levels real recordings (FSD50K / Freesound, every clip CC0) into one bank for the game.
-python tools/build_audio.py <out dir> [clip cache dir]   needs numpy scipy and ffmpeg with libopus; writes sounds.bin and sounds.txt (measurements)."""
+"""Cuts, cleans and levels real recordings (FSD50K / Freesound, every clip CC0) into one bank for the game, and the radio's songs.
+python tools/build_audio.py <out dir> [clip cache dir]   needs numpy scipy and ffmpeg with libopus; writes sounds.bin, radio*.ogg and sounds.txt (measurements)."""
 import json, os, struct, subprocess, sys, urllib.request
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +32,8 @@ LOOP = dict(
     idle=(-22, 48000, "401552d", .05, 3.0, dict(hp=35)), mid=(-22, 48000, "401555d", .05, 2.7, dict(hp=35)), high=(-22, 48000, "401551d", .05, 1.95, dict(hp=35)), diesel=(-22, 48000, "386792d", .1, 8.5, dict(hp=35)), bus=(-22, 48000, "379383d", .3, 9.0, dict(hp=35)),
     honk=(-19, 48000, "164627d", .5, 1.3, {}), wail=(-20, 48000, "268809d", 4.4, 9.0, dict(hp=420, fold=.12)), yelp=(-20, 48000, "268221d", 0, .69, dict(hp=420, fold=.02)), tram=(-22, 24000, "398683d", 6, 13, dict(hp=40)), squeal=(-24, 48000, "417657d", 1.2, 5.6, dict(hp=700)),
     day=(-30, 48000, "263523d", 1, 24, dict(hp=60, stereo=1)), night=(-34, 24000, "251960d", 3, 18, dict(hp=50, stereo=1)))
+# the radio: songs their authors released as CC0 on opengameart.org (file, from s, to s)
+RADIO = [("Cyberpunk%20Moonlight%20Sonata%20v2_0.mp3", 0, 117), ("S31-Night%20Prowler_0.ogg", 0, 153), ("Bartender_0.mp3", 0, 170), ("007_Synthwave_421k.mp3", 60, 240)] # joth, Section 31, TAD, cynicmusic
 CRUSH, STONES = "164747e", "369981e"
 
 def fetch(t, cache):
@@ -73,6 +75,11 @@ if __name__ == "__main__":
     out = sys.argv[1]; cache = sys.argv[2] if len(sys.argv) > 2 else out+"/clips"; os.makedirs(cache, exist_ok=True); os.makedirs(out, exist_ok=True)
     ids = {t[0] for _, _, l in SHOT.values() for t in l} | {v[2] for v in LOOP.values()} | {CRUSH, STONES}
     with ThreadPoolExecutor(8) as ex: list(ex.map(lambda t: fetch(t, cache), sorted(ids)))
+    def song(i): # levelled once as a whole, faded where it is cut
+        u, a, b = RADIO[i]; f = f"{cache}/song{i}"
+        if not os.path.exists(f): d = urllib.request.urlopen(urllib.request.Request("https://opengameart.org/sites/default/files/"+u, headers={"User-Agent": "asset-build/1.0"}), timeout=120).read(); open(f, "wb").write(d)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a), "-t", str(b-a), "-i", f, "-vn", "-map_metadata", "-1", "-af", f"loudnorm=I=-18:TP=-2:LRA=9,afade=t=in:d={1.5 if a else .01},afade=t=out:st={b-a-5}:d=5", "-ar", "48000", "-ac", "2", "-c:a", "libopus", "-b:a", "64k", "-fflags", "+bitexact", f"{out}/radio{i}.ogg"], check=True)
+    with ThreadPoolExecutor(4) as ex: list(ex.map(song, range(len(RADIO))))
     items, raw = [], {}
     for fam, (lv, rate, takes) in SHOT.items():
         raw[fam] = []
