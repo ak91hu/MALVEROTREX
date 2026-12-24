@@ -58,15 +58,16 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     d = np.broadcast_to(d, g.n).astype(np.float32); ins = d < 0
     if not ins.any(): return None
     lo = [max(0, np.nonzero(ins.any(tuple(j for j in range(3) if j != i)))[0][0]-3) for i in range(3)]; hi = [np.nonzero(ins.any(tuple(j for j in range(3) if j != i)))[0][-1]+4 for i in range(3)]
-    c = np.pad(d[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], 1, constant_values=g.h*2); V, F, _, _ = marching_cubes(c, 0.0); F = F[:, ::-1]; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); crop = lambda q: np.pad(np.broadcast_to(q, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]].astype(np.float32), 1, mode="edge"); fields = [[(q, np.gradient(q, g.h)) for q in map(crop, pair)] for pair in sharp]
+    c = np.pad(d[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], 1, constant_values=g.h*2); V, F, _, _ = marching_cubes(c, 0.0); F = F[:, ::-1]; sm = lambda a, p: ndimage.map_coordinates(a, p.T, order=1, mode="nearest"); org = np.array(lo)-1.
+    def at(q, p): return ndimage.map_coordinates(q, np.where(np.array(q.shape) == 1, 0, p+org).T, order=1, mode="nearest")
     def snap(V, r=.75):  # marching cubes chamfers edges: slide those vertices onto the line where both surfaces meet
         V = V.astype(float)
-        for pair in fields:
-            k = np.where((np.abs(sm(pair[0][0], V)) < r*g.h) & (np.abs(sm(pair[1][0], V)) < r*g.h))[0]
+        for pair in sharp:
+            k = np.where((np.abs(at(pair[0], V)) < r*g.h) & (np.abs(at(pair[1], V)) < r*g.h))[0]
             if not len(k): continue
             P0 = V[k]; Q = P0.copy()
             for _ in range(5):
-                for q, dq in pair: m_ = np.stack([sm(e, Q) for e in dq], 1); Q -= m_*(sm(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
+                for q in pair: m_ = np.stack([at(q, Q+e)-at(q, Q-e) for e in np.eye(3)*.5], 1)/g.h; Q -= m_*(at(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
             far = np.linalg.norm(Q-P0, axis=1) > 1.6; Q[far] = P0[far]; V[k] = Q
         return V
     V = snap(V)
