@@ -80,7 +80,11 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
-    cn = n[F]; bad = (cn*fn[:, None]).sum(-1) < crease; cn[bad] = np.repeat(fn[:, None], 3, 1)[bad]; W = (V-1+np.array(lo))*g.h+g.lo
+    cn = n[F]; bad = (cn*fn[:, None]).sum(-1) < crease
+    if bad.any():  # at an edge take the field's normal from this face's own side; the flat normal only where even that disagrees
+        P = V[F]; e = np.linalg.norm(P-np.roll(P, 1, 1), axis=2).max(1); thin = ar[ok]/(e*e+1e-9) < .12; i, j = np.nonzero(bad); own = P[i, j]*.6+P[i].mean(1)*.4
+        s = np.stack([sm(q, own) for q in G], 1); s /= np.linalg.norm(s, axis=1, keepdims=True)+1e-9; off = ((s*fn[i]).sum(1) < .55) & ~thin[i]; s[off] = fn[i][off]; cn[i, j] = s
+    W = (V-1+np.array(lo))*g.h+g.lo
     m = np.full(len(V), mat)
     if inner is not None: e = np.broadcast_to(ext, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]]; m = np.where(sm(np.pad(e, 1, mode="edge"), V) < -.022, inner, mat)
     fm = np.sort(m[F], 1)[:, 1]; key = np.concatenate([F.reshape(-1, 1), np.round(cn.reshape(-1, 3)*40).astype(int), np.repeat(fm, 3)[:, None]], 1); U, ix, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
@@ -183,7 +187,7 @@ def TREX():
 def small_extra(g, ext, S):
     x, y, z, az = g.x, g.y, g.z, g.az; W = S["W"]/2; L = S["L"]/2; o = []; mx = S.get("mx", .78); b = S["belt"]; m = smin(g.sbox((mx, b+.09, W+.075), (.06, .065, .085), .04), g.sbox((mx+.03, b+.03, W-.02), (.03, .02, .07), .015), .03)
     for s, q in (("L", z), ("R", -z)): o.append(("mirror"+s, np.maximum(m, q), S.get("mmat", PAINT), .014))
-    for sx, nm in ((1, "bumperF"), (-1, "bumperR")): e = sx*(L-.005); o.append((nm, g.box((e, S.get("py", .48), 0), (.012, .055, .25), .005), PLATE, .006))
+    for sx, nm in ((1, "bumperF"), (-1, "bumperR")): e = sx*(L-.005); o.append((nm, np.maximum(ext-.010, g.box((e, S.get("py", .48), 0), (.16, .055, .25), .005)), PLATE, .012))
     hd = 1e3
     for a in S.get("handles", ()): hd = np.minimum(hd, g.sbox((a, b-.13, W-.005), (.08, .012, .022), .01))
     if S.get("handles"): o.append(("body", hd, CHROME, .01))
@@ -192,7 +196,7 @@ def small_extra(g, ext, S):
     if S.get("rails"): o.append(("body", g.sbox((-.4, S["H"]+.015, .52), (.85, .013, .016), .01), CHROME, .012))
     return o
 def sedan(**k):
-    S = dict(L=4.62, W=1.80, H=1.44, h=.0175, tris=15000, detail=1, axles=(1.36, -1.36), R=.325, ww=.215, rim=.215, spokes=5, tz=.77, wtris=2200, flare=.012, k1=.12, k2=.09, crease=(.72, .008), k3=.10, wstyle=1, edge=.17,
+    S = dict(L=4.62, W=1.80, H=1.44, h=.0175, tris=24000, detail=1, axles=(1.36, -1.36), R=.325, ww=.215, rim=.215, spokes=5, tz=.77, wtris=2200, flare=.012, k1=.12, k2=.09, crease=(.72, .008), k3=.10, wstyle=1, edge=.17,
         side=[(2.14, .20, .1), (2.29, .34, .1), (2.30, .56, .15), (2.20, .73, .14), (1.10, .93, .5), (-1.55, .985, .3), (-2.20, .96, .12), (-2.30, .74, .15), (-2.29, .36, .1), (-2.1, .24, .1), (0, .17, .3)], top=[(2.31, 0), (2.28, .42, .3), (2.05, .80, .4), (1.2, .895, .4), (-1.5, .895, .5), (-2.18, .78, .3), (-2.31, .36, .3), (-2.31, 0)], sec=[(0, .165), (.80, .18, .08), (.875, .34, .15), (.90, .62, .2), (.875, .82, .1), (.80, .97, .15), (0, 1.0)],
         cab=[(1.16, .88), (.36, 1.34, .30), (-.30, 1.445, .8), (-1.0, 1.36, .5), (-1.92, .93)], cabmid=0., rearmid=-1.02, belt=.93, rbelt=1.0, cabz=(.80, .56, .95, 1.42), cabin=((-.12, .60, 0), (1.10, .32, .73)), seats=(.22, -.72), wrap=.17, mx=.72, handles=(-.02, -.92), seatk=1,
         win=dict(winF=[(.86, .985, .03), (.24, 1.33, .1), (-.20, 1.365, .03), (-.20, .985, .02)], winR=[(-.27, .985, .02), (-.27, 1.365, .03), (-.86, 1.30, .1), (-1.42, 1.04, .1), (-1.40, .985, .05)]),
@@ -242,7 +246,7 @@ def human(kind):
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
 JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 34000, "fine": 46000, "wtris": 2600, "edge": .25}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
-    JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
+    JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 10500, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
     names = []; P, N, M, K, F = [], [], [], [], []; base = 0; ranges = []
     order = sorted([(n, q) for n, q in r["parts"] if q is not None], key=lambda a: (a[0] == "wheel", a[0])) if "bone" not in r else [(n, q) for n, q in r["parts"]]
