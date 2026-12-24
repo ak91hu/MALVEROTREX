@@ -20,14 +20,14 @@ const grads = p => [dFdx(p), dFdy(p)];
 // Street lamps live in a coarse light grid texture so hundreds can glow at night without real lights.
 export function lampGrid(city) {
   const S = 512, d = new Uint8Array(S * S * 4), sx = (city.x1 - city.x0) / S, D = city.D; const add = (x, z, r, a) => { const cx = (x - city.x0) / sx, cz = (z - city.z0) / sx, R = Math.ceil(r / sx); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const u = (cx | 0) + i, v = (cz | 0) + j; if (u < 0 || v < 0 || u >= S || v >= S) continue; const dx = (u + .5 - cx) * sx, dz = (v + .5 - cz) * sx, e = Math.max(0, 1 - (dx * dx + dz * dz) / (r * r)), k = (v * S + u) * 4; d[k] = Math.min(255, d[k] + e * e * a); } };
-  city.eachN(D.lamps, 2, (x, z) => add(x, z, 17, 170)); const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  city.eachN(D.lamps, 2, (x, z) => add(x, z, 17, 170)); for (const [x, z] of city.sideLamps()) add(x, z, 15, 130); const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   LAMP = { t, x0: city.x0, z0: city.z0, w: city.x1 - city.x0 }; return t;
 }
 const lampAt = p => texture(LAMP.t, p.xz.sub(vec2(LAMP.x0, LAMP.z0)).div(LAMP.w)).level(0).r;
 // Light spilled by lamps and by the player's headlights; added as emission on top of the lit surface colour.
 const spill = (alb, p, n) => {
   const lamp = lampAt(p).mul(1.15).mul(smoothstep(18, 1, p.y.sub(U.carPos.y))).mul(n.y.mul(.55).add(.6)), d = p.sub(U.carPos.xyz), dl = length(d).max(.5), f = dot(d.div(dl), U.beam.xyz), cone = smoothstep(.86, .985, f).mul(U.beam.w).div(dl.mul(dl).mul(.012).add(1)).mul(smoothstep(1.5, 4, dl));
-  return alb.mul(U.lampTint.mul(lamp.mul(.55)).add(vec3(1, .95, .86).mul(cone.mul(2.6).mul(dot(n, d.div(dl).negate()).max(.12))))).mul(U.night);
+  return alb.mul(U.lampTint.mul(lamp.mul(.55)).add(vec3(1, .95, .86).mul(cone.mul(4.2).mul(dot(n, d.div(dl).negate()).max(.34))))).mul(U.night);
 };
 // Aerial perspective applied inside every material from world position.
 export const hazeNode = () => { const v = positionWorld.sub(cameraPosition), d = length(v), s = pow(max(dot(v.div(d.max(.01)), U.sun), 0), 8); return fog(mix(U.haze, U.hazeSun, s.mul(.6)), float(1).sub(exp(d.mul(U.hazeD).negate())).clamp(0, .93)); };
@@ -41,13 +41,13 @@ function groundMat() {
   const lay = pick([0, 2, 4, 11, 9, 0, 9, 9, 3, 9]), sc = pick([.26, .42, .32, .3, .8, .26, .7, .28, .45, .5]), nstr = pick([1, 1, 1.2, 1, .5, .8, .2, .8, 1.3, .3]);
   const N0 = noise(xz.mul(.011)), N1 = noise(xz.mul(.073)), u0 = xz.mul(sc);
   const c0 = mcS(u0, lay), n0 = mnS(u0, lay), isRoad = l.lessThan(.5).or(l.equal(5)), isGreen = l.equal(2);
-  const lay2 = select(isGreen, float(11), select(l.equal(0), float(1), select(l.equal(1), float(2), lay))), u1 = select(l.equal(1), u0, xz.mul(select(isGreen, float(.21), float(.19)))).add(.37), c1 = mcS(u1, lay2), n1 = mnS(u1, lay2);
+  const lay2 = select(isGreen, float(11), select(l.equal(0), float(1), select(l.equal(1), float(2), lay))), u1 = select(l.equal(1), u0, xz.mul(select(isGreen, float(.21), float(.19)))).add(.37), lite = G.q.name === 'Low', c1 = lite ? c0 : mcS(u1, lay2), n1 = lite ? n0 : mnS(u1, lay2);
   const w = select(l.equal(0), smoothstep(.52, .64, N0.r.mul(.65).add(N1.g.mul(.35))).mul(.85), select(isGreen, smoothstep(.56, .68, N0.g.mul(.6).add(N1.g.mul(.4))), float(0)));
-  let alb = mix(c0.rgb, c1.rgb, w); const nn = mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
+  let alb = lite ? c0.rgb : mix(c0.rgb, c1.rgb, w); const nn = lite ? n0.rgb : mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
   alb = alb.mul(macro.mul(.55).add(1));
-  alb = select(isRoad, alb.mul(.82), alb);
+  alb = select(isRoad, alb.mul(.82), select(isGreen, alb.mul(vec3(.58, .80, .48)), alb));
   // oil-darkened lanes and tar-sealed joints
-  const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(step(.55, N0.a)).mul(select(l.equal(0), float(.45), float(0))); alb = alb.mul(float(1).sub(tar));
+  const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(smoothstep(.52, .66, N0.a)).mul(select(l.equal(0), float(.26), float(0))); alb = alb.mul(float(1).sub(tar));
   const wear = smoothstep(.30, .62, noise(xz.mul(.61)).a.mul(.55).add(N1.a.mul(.45))), paint = select(l.equal(5), wear.mul(.72).add(.22), float(0)); alb = mix(alb, vec3(.74, .74, .70), paint);
   alb = select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.72, .70, .68)), select(l.equal(4), alb.mul(vec3(1.02, .99, .93)), alb))));
   const rough = select(l.equal(6), float(.28), clamp(nn.b.mul(1.02).sub(U.wet.mul(select(isRoad, float(.42), float(.2))).mul(smoothstep(.35, .7, N0.r))), .08, 1));
@@ -97,12 +97,14 @@ function buildingMat(city, inner) {
       const a = texture(T.fa, uvc).depth(int(M)).grad(gu, gv).toVar(), n = texture(T.fn, uvc).depth(int(M)).grad(gu, gv).toVar();
       a.assign(select(parapet, vec4(.80, .79, .76, 1), a)); n.assign(select(parapet, vec4(.5, .5, 1, .5), n));
       const tint = B0.rgb, trim = mix(tint, vec3(.68, .64, .55), .55), k = a.a, tc = mix(mix(vec3(1), trim, smoothstep(.42, .70, k)), tint, smoothstep(.74, .97, k)), glass = float(1).sub(smoothstep(.02, .30, k));
-      const pn = mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), gr = noise(wp.mul(vec2(.031, .009)).add(aB.x.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), soot = smoothstep(.45, .85, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.2, 0, v).mul(.35);
+      const pn = q.name === 'Low' ? vec4(.5, .5, .8, 1) : mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), gr = noise(wp.mul(vec2(.031, .009)).add(aB.x.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), soot = smoothstep(.45, .85, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.2, 0, v).mul(.35);
       alb.assign(a.rgb.mul(tc).mul(float(1).sub(soot.mul(.34).add(low).mul(float(1).sub(glass)))).mul(gr2.g.mul(.24).add(.88)));
       const seed = h21(vec2(idx.mul(.0137), aB.x.mul(.071))), lit = step(.60, seed).mul(U.night), warm = mix(vec3(1, .62, .28), vec3(.95, .84, .66), h11(seed.mul(7.1))), shop = row.lessThan(.5).and(M.greaterThan(19.5)).and(M.lessThan(22.5).or(M.greaterThan(27.5)));
-      em.assign(a.rgb.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(3.2).add(.14)), warm.mul(lit.mul(seed.mul(1.6)).mul(row.greaterThan(.5).select(1, .25)))))); 
+      em.assign(a.rgb.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(1.25).mul(uvc.y.mul(.9).add(.35)).add(.12)), warm.mul(lit.mul(seed.mul(1.6)).mul(row.greaterThan(.5).select(1, .25)))))); 
       alb.assign(mix(alb, alb.mul(.32), glass)); rgh.assign(mix(clamp(pn.b.mul(.3).add(.62), 0, 1), .045, glass)); met.assign(0); pane.assign(glass);
       nT.assign(vec3(n.r.mul(2).sub(1).add(pn.r.sub(.5).mul(.35).mul(float(1).sub(glass))), n.g.mul(2).sub(1).add(pn.g.sub(.5).mul(.35).mul(float(1).sub(glass))), 1)); const fl = noise(wp.mul(.07)).rg.sub(.5).mul(.05); nT.xy.assign(mix(nT.xy, fl.add(h11(idx).sub(.5).mul(.02)), glass));
+      If(M.equal(14), () => { // bare fire walls: plaster coming away from brick, no repeat
+        const e = smoothstep(.555, .60, noise(wp.mul(.037).add(aB.x.mul(.13))).b.mul(.62).add(noise(wp.mul(.19)).g.mul(.38))), bc = mcS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), bn = mnS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), pc = mcS(wp.mul(.31), 5, gW.map(g => g.mul(.31))), run = noise(vec2(wp.x.mul(.21), wp.y.mul(.011))).r.mul(.45).add(.72); alb.assign(mix(mix(tint, vec3(.42, .39, .34), .6).mul(pc.rgb).mul(1.25), bc.rgb.mul(.82), e).mul(run).mul(float(1).sub(low))); nT.assign(mix(vec3(pn.r.mul(2).sub(1), pn.g.mul(2).sub(1), 1), vec3(bn.r.mul(2).sub(1), bn.g.mul(2).sub(1), 1), e)); rgh.assign(.93); em.assign(vec3(0)); pane.assign(0); });
       ao.assign(n.b.mul(smoothstep(-1, 13, v).mul(.45).add(.55)));
       If(B0.w.greaterThan(.5), () => { // plaster shed around the holes, cracks in shaken bays, broken panes
         const e = smoothstep(.16, .24, hole).max(smoothstep(.30, .5, dam.mul(noise(wp.mul(.23)).level(0).b)).mul(.9)), bc = mcS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), bn = mnS(wp.mul(.55), 6, gW.map(g => g.mul(.55)));
@@ -149,7 +151,7 @@ function carMat(opts) {
     alb = mix(alb, vec3(.42, .43, .42), scr); const metal = mix(vec3(.52, .53, .54), vec3(.26, .13, .07), C.b.mul(.5)); alb = mix(alb, mix(vec3(.36, .36, .35), metal, prim), chip); rgh = mix(rgh, mix(.78, .42, prim), chip); met = mix(met, prim.mul(.75), chip); cc = cc.mul(float(1).sub(chip.max(scr.mul(.7)))); alb = alb.mul(float(1).sub(smoothstep(.5, 1.3, dmg).mul(.45)));
     alb = mix(alb, vec3(.012), D.y); cc = cc.mul(float(1).sub(D.y)); rgh = mix(rgh, .95, D.y); // burnt
   }
-  const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0)))).add(vec3(1, .03, .02).mul(select(tl, L.y.mul(3.2).add(.06), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.55, .3, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
+  const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0)))).add(vec3(1, .004, .002).mul(select(tl, L.y.mul(1.7).add(.05).mul(smoothstep(.12, .3, abs(fract(PL.y.mul(19)).sub(.5))).mul(.8).add(.2)), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.55, .3, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
   m.colorNode = alb; m.roughnessNode = rgh; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.045); 
   // flakes in the base coat
   const fl = noise(pu.mul(9)).a.sub(.5); m.roughnessNode = rgh.add(select(isPaint, fl.mul(.08), float(0))).clamp(.03, 1);
@@ -160,7 +162,7 @@ function glassMat() { // cracked safety glass; aG per pane: x crack amount, y sh
   const m = clear(new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false })), S = attribute('aG', 'vec4').toVarying(), PL = positionGeometry.toVarying(), an = abs(normalize(attribute('normal', 'vec3').toVarying()));
   const p = select(an.z.greaterThan(.62), PL.xy, PL.zy), d = p.sub(S.zw), r = length(d), C = texture(T.cracks, d.mul(.85).add(.5)).level(0), C2 = texture(T.cracks, d.mul(1.9).add(.5)).level(0), fine = texture(T.chips, p.mul(1.4)).level(0), on = smoothstep(0, .12, S.x), web = max(C.r, C2.r.mul(.7)).mul(on).mul(smoothstep(S.x.mul(1.7).add(.12), S.x.mul(.7), r)), haze = smoothstep(.25, 0, r).mul(S.x).mul(.6).add(web.mul(.95)).add(smoothstep(.6, 1, S.x).mul(fine.g).mul(.5)).clamp(0, 1);
   const edge = S.y.mul(smoothstep(0, .02, S.y)); m.maskNode = edge.lessThan(noise(p.mul(.9)).level(0).b.mul(.55).add(fine.r.mul(.35)).add(r.mul(.22)).add(.02));
-  const fres = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 4); m.colorNode = mix(vec3(.018, .026, .028), vec3(.80, .87, .86), haze); m.opacityNode = mix(fres.mul(.55).add(.46), float(.93), haze); m.roughnessNode = mix(float(.03), float(.4), haze); m.metalnessNode = float(0);
+  const fres = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 4); m.colorNode = mix(vec3(.018, .026, .028), vec3(.80, .87, .86), haze); m.opacityNode = mix(fres.mul(.32).add(.66), float(.93), haze); m.roughnessNode = mix(float(.03), float(.4), haze); m.metalnessNode = float(0);
   const wob = noise(p.mul(.8)).rg.sub(.5).mul(.06).add(C.gb.sub(.5).mul(web).mul(.9)); m.normalNode = normalize(normalView.mul(faceDirection).add(vec3(wob, 0))); m.emissiveNode = spill(vec3(.2).mul(haze), positionWorld, normalWorldGeometry); return m;
 }
 
@@ -180,6 +182,7 @@ function leafMat(shadowOnly) { // leaf clusters on cards, lit through
 }
 function barkMat() { const m = std(), p = positionGeometry.toVarying(), uvb = vec2(attribute('uv', 'vec2')).toVarying(), c = mcS(uvb, 10), n = mnS(uvb, 10); m.colorNode = c.rgb.mul(1.05); m.roughnessNode = n.b; const t = n.rg.mul(2).sub(1); m.normalNode = normalize(normalView.add(vec3(t.mul(.6), 0))); m.emissiveNode = spill(c.rgb, positionWorld, normalWorldGeometry); return m; }
 function chunkMat() { const m = std({ flatShading: false }), p = positionGeometry.toVarying(), c = mcS(p.xy.add(p.z).mul(.7), 6), g = noise(p.xz.add(p.y).mul(.7)), alb = mix(c.rgb, vec3(instanceColor), smoothstep(.35, .55, g.b)).mul(g.r.mul(.5).add(.7)); m.colorNode = alb; m.roughnessNode = float(.95); m.emissiveNode = spill(alb, positionWorld, normalWorldGeometry); return m; }
+function rubbleMat() { const m = std(), P = positionWorld, n1 = noise(P.xz.mul(.043)), n2 = noise(P.xz.mul(.31).add(P.y.mul(.2))), n3 = noise(P.xz.mul(1.1)), br = mcS(P.xz.mul(.62).add(P.y.mul(.3)), 6), pl = mcS(P.xz.mul(.4), 5), k = smoothstep(.42, .56, n2.b.mul(.6).add(n1.g.mul(.4))), alb = mix(pl.rgb.mul(vec3(.60, .55, .48)), br.rgb.mul(vec3(.72, .66, .62)), k).mul(n3.r.mul(.9).add(.42)).mul(n2.a.mul(.4).add(.75)); m.colorNode = alb; m.roughnessNode = float(.97); const N = normalWorldGeometry, d = vec3(n3.g.sub(.5).add(n2.r.sub(.5)), 0, n3.b.sub(.5).add(n2.g.sub(.5))).mul(1.5), wn = normalize(N.add(d)); m.normalNode = transformNormalToView(wn); m.aoNode = n3.a.mul(.5).add(.5); m.emissiveNode = spill(alb, P, wn); return m; }
 function shardMat(rough, metal) { const m = std({ side: THREE.DoubleSide }); m.colorNode = vec3(instanceColor); m.roughnessNode = float(rough); m.metalnessNode = float(metal); m.emissiveNode = spill(vec3(instanceColor), positionWorld, normalWorldGeometry); return m; }
 function pedMat() { // walk cycle evaluated from the bone index; instanced data: aP = phase, gait, down, seed
   const m = std(), I = attribute('aP', 'vec4'), aM = AM(), b = floor(aM.y.add(.5)), p = positionGeometry, ph = I.x, g = I.y, hipY = float(.93), side = select(b.equal(2).or(b.equal(4)).or(b.equal(6)).or(b.equal(8)), float(-1), float(1));
@@ -213,7 +216,7 @@ export function skyMat(tex, k = 1) {
 
 export function makeMaterials(tex, quality, city) {
   T = tex; q = quality; lampGrid(city);
-  const M = { ground: groundMat(), building: buildingMat(city, false), inner: buildingMat(city, true), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), ped: pedMat(), water: waterMat(), far: farMat() };
+  const M = { ground: groundMat(), building: buildingMat(city, false), inner: buildingMat(city, true), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), ped: pedMat(), water: waterMat(), far: farMat() };
   return M;
 }
 export { noise as noiseNode, spill, h21, h11, mcS, mnS };

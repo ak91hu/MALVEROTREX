@@ -5,9 +5,11 @@ import { hash, clamp, english } from './util.js';
 const Q = 20, W = 2048;
 export const MOD = { pediment: 0, segment: 1, entab: 2, arch: 3, double: 4, simple: 5, balcony: 6, baroque: 7, baroqueS: 8, court: 9, panel: 10, loggia: 11, curtain: 12, strip: 13, blank: 14, church: 15, ashlar: 16, shoparch: 17, gate: 18, rustwin: 19, shop: [20, 21, 22, 28, 29], rustblank: 23, barground: 24, modground: 25, panground: 26, garage: 27 };
 export const KIND = { wall: 0, roofRed: 2, roofDark: 3, roofFlat: 4, trim: 5, brick: 6, inner: 7, slab: 8, stone: 9, copper: 10, gold: 11 };
+const faded = c => { const l = c[0] * .3 + c[1] * .59 + c[2] * .11; return c.map((v, i) => clamp(l + (v - l) * .74 + [.012, .004, -.012][i], 0, 1)); };
 const PAL = [[.80, .68, .50], [.84, .66, .34], [.80, .52, .32], [.62, .56, .48], [.86, .83, .75], [.60, .60, .58], [.60, .66, .52], [.78, .60, .54], [.55, .43, .34], [.66, .36, .28]];
 const lin = v => Math.pow(v, 2.2);
 
+export const inside = (o, x, z) => { let c = false; for (let a = 0, d = o.length - 2; a < o.length; d = a, a += 2) if ((o[a + 1] > z) !== (o[d + 1] > z) && x < (o[d] - o[a]) * (z - o[a + 1]) / (o[d + 1] - o[a + 1]) + o[a]) c = !c; return c; };
 export class City {
   constructor(D) {
     this.D = D; this.x0 = D.x0; this.z0 = D.z0; this.N = D.nt; this.T = D.tile; this.x1 = D.x0 + D.nt * D.tile; this.z1 = D.z0 + D.nt * D.tile;
@@ -40,12 +42,14 @@ export class City {
     }
     return s[clamp(((z - this.z0 - j * this.T) * 2) | 0, 0, 511) * 512 + clamp(((x - this.x0 - i * this.T) * 2) | 0, 0, 511)];
   }
-  footprint(b) { // bare earth left behind by a fallen building
-    const f = [], h = []; b.rings.forEach((r, i) => { if (i) h.push(f.length / 2); f.push(...r); }); const t = earcut(f, h), n = f.length / 2, P = new Float32Array(n * 3), N = new Int8Array(n * 4), L = new Float32Array(n).fill(3); for (let i = 0; i < n; i++) { P[i * 3] = f[i * 2]; P[i * 3 + 1] = this.terrain(f[i * 2], f[i * 2 + 1]) + .17; P[i * 3 + 2] = f[i * 2 + 1]; N[i * 4 + 1] = 127; } const I = new Uint16Array(t.length); for (let i = 0; i < t.length; i += 3) { const [A, B, C] = [t[i], t[i + 1], t[i + 2]], cr = (f[B * 2] - f[A * 2]) * (f[C * 2 + 1] - f[A * 2 + 1]) - (f[B * 2 + 1] - f[A * 2 + 1]) * (f[C * 2] - f[A * 2]); I.set(cr < 0 ? [A, B, C] : [A, C, B], i); } return { position: P, normal: N, aL: L, index: I };
+  mound(b) { // the heap a fallen building leaves
+    const o = b.rings[0], M = 4, D = Math.max(1.1, b.rad / 34), x0 = b.cx - b.rad - M, z0 = b.cz - b.rad - M, n = Math.ceil((b.rad + M) * 2 / D) + 1, h = new Float32Array(n * n), top = Math.min(2.5, .9 + b.h * .055); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * D, z = z0 + j * D; let d = 1e9; for (let a = 0, e = o.length - 2; a < o.length; e = a, a += 2) { const ex = o[a] - o[e], ez = o[a + 1] - o[e + 1], t = clamp(((x - o[e]) * ex + (z - o[e + 1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); d = Math.min(d, Math.hypot(x - o[e] - ex * t, z - o[e + 1] - ez * t)); } if (!inside(o, x, z)) d = -d; const t = clamp((d + 3.4) / 9, 0, 1), f = t * t * (3 - 2 * t); if (f > 0) h[j * n + i] = f * top * (.62 + .3 * Math.sin(x * .41 + b.i) * Math.sin(z * .37) + .16 * Math.sin(x * 1.3) * Math.sin(z * 1.1 + 2) + .30 * (hash(i, j * 7 + b.i) - .5)) + f * .12; }
+    const m = { x0, z0, D, n, h, x1: x0 + (n - 1) * D, z1: z0 + (n - 1) * D }; (this.mounds ||= []).push(m); const P = new Float32Array(n * n * 3), I = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x = x0 + i * D, z = z0 + j * D; P[k * 3] = x; P[k * 3 + 1] = this.terrain(x, z) + (h[k] > 0 ? .13 + h[k] : -.3); P[k * 3 + 2] = z; if (i && j) { const q = [k - n - 1, k - n, k - 1, k]; if (h[q[0]] + h[q[1]] + h[q[2]] + h[q[3]] > .02) I.push(q[0], q[2], q[1], q[1], q[2], q[3]); } } return { position: P, index: new Uint32Array(I) };
   }
+  heap(x, z) { let r = 0; for (const m of this.mounds) if (x > m.x0 && z > m.z0 && x < m.x1 && z < m.z1) { const u = (x - m.x0) / m.D, v = (z - m.z0) / m.D, i = u | 0, j = v | 0, a = u - i, c = v - j, k = j * m.n + i, H = m.h; r = Math.max(r, a + c < 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + m.n] - H[k]) * c : H[k + m.n + 1] + (H[k + m.n] - H[k + m.n + 1]) * (1 - a) + (H[k + 1] - H[k + m.n + 1]) * (1 - c)); } return r; }
   ground(x, z, y = 1e3, out = this._g || (this._g = { h: 0, s: 0, deck: null })) { // drivable height under a point
     const d = this.onDeck(x, z); if (d) { const h = this.deckY(d.b, d.s), on = Math.abs(d.side) > d.b.road ? .14 : 0; if (y > h - 2.2) { out.h = h + on; out.s = on ? 1 : 0; out.deck = d.b; return out; } }
-    const s = this.surface(x, z); out.s = s; out.deck = null; out.h = s === 4 ? -6 : this.terrain(x, z) + (s === 0 ? 0 : s === 3 ? -.5 : .13); if (this.mounds) for (const m of this.mounds) { const d = (x - m.x) ** 2 + (z - m.z) ** 2; if (d < m.r2) out.h += m.h * (1 - d / m.r2) * (.75 + .35 * Math.sin(x * 2.1) * Math.sin(z * 1.9)); } return out;
+    const s = this.surface(x, z); out.s = s; out.deck = null; out.h = s === 4 ? -6 : this.terrain(x, z) + (s === 0 ? 0 : s === 3 ? -.5 : .13); if (this.mounds && s !== 4) out.h += this.heap(x, z); return out;
   }
 
   // ------------------------------------------------------------------ buildings
@@ -55,8 +59,8 @@ export class City {
       const b = D.b[i], rings = b.r.map(r => this.dec(r)), h = b.h / 10, s = b.s, m = (b.m || 0) / 10, par = s === 0 ? .7 : s === 1 ? .4 : .35, lv = Math.max(1, m ? Math.round((h - m) / 3.9) : b.l), H = h - m, gh = lv === 1 ? Math.max(1.5, H - par) : Math.min({ 0: 4.6, 1: 3.9, 3: 4.2, 4: 3.6, 5: 5, 6: 3.4, 7: 3.2 }[s], H * .6), fh = lv > 1 ? (H - gh - par) / (lv - 1) : 4;
       let cx = 0, cz = 0; const o = rings[0]; for (let k = 0; k < o.length; k += 2) { cx += o[k]; cz += o[k + 1]; } cx /= o.length / 2; cz /= o.length / 2; let rad = 0; for (let k = 0; k < o.length; k += 2) rad = Math.max(rad, Math.hypot(o[k] - cx, o[k + 1] - cz)); if (wet(cx, cz) || this.onDeck(cx, cz)) { b.r = null; continue; } // moored boats and bridge towers are not houses
       const tint = b.rgb !== undefined ? [(b.rgb >> 16) / 255, (b.rgb >> 8 & 255) / 255, (b.rgb & 255) / 255] : PAL[b.c].map((v, q) => clamp(v * (1 + (hash(i, q) - .5) * .06 + (hash(i, 9) - .5) * .16), 0, 1));
-      const q = { i: B.length, rings, h: H, m, y: b.y / 10 + m, s, lv, gh, fh, k: b.k, ins: b.i, d: (b.d || 0) / 10, rh: b.rh ? b.rh / 10 : 0, tint: tint.map(lin), cx, cz, rad, lm: b.lm, part: b.pt, w0: walls.length, wn: 0, ground: 0, broken: 0, state: 0, c: 0 };
-      rings.forEach((r, ri) => { const nv = r.length / 2; for (let k = 0; k < nv; k++) { const f = +b.f[ri][k]; if (f === 2) continue; const e = (k + 1) % nv, ax = r[k * 2], az = r[k * 2 + 1], bx = r[e * 2], bz = r[e * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < .15) continue; const nb = Math.max(1, Math.round(L / (s === 5 ? 4.6 : 3.3))); walls.push({ ax, az, bx, bz, L, nx: (bz - az) / L, nz: -(bx - ax) / L, b: q.i, f, nb, base: cells, id: walls.length }); cells += nb * lv; if (!m) q.ground += nb; } });
+      const q = { i: B.length, rings, h: H, m, y: b.y / 10 + m, s, lv, gh, fh, k: b.k, ins: b.i, d: (b.d || 0) / 10, rh: b.rh ? b.rh / 10 : 0, tint: faded(tint).map(lin), cx, cz, rad, lm: b.lm, part: b.pt, w0: walls.length, wn: 0, ground: 0, broken: 0, state: 0, c: 0 };
+      rings.forEach((r, ri) => { const nv = r.length / 2; for (let k = 0; k < nv; k++) { const f = +b.f[ri][k], e = (k + 1) % nv, ax = r[k * 2], az = r[k * 2 + 1], bx = r[e * 2], bz = r[e * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < .15) continue; const nb = Math.max(1, Math.round(L / (s === 5 ? 4.6 : 3.3))); walls.push({ ax, az, bx, bz, L, nx: (bz - az) / L, nz: -(bx - ax) / L, b: q.i, f, nb, base: cells, id: walls.length }); cells += nb * lv; if (!m && f !== 2) q.ground += nb; } });
       q.wn = walls.length - q.w0; B.push(q); b.r = null;
     }
     this.walls = walls; this.cellH = Math.ceil(cells / W); this.cells = new Uint8Array(W * this.cellH * 4); this.cellCount = cells; this.dirty = new Set();
@@ -68,11 +72,11 @@ export class City {
     const bt = this.bldData = new Float32Array(1024 * Math.ceil(n * 2 / 1024) * 4); for (const b of B) { const o = b.i * 8; bt.set([...b.tint, 0, b.gh, b.fh, b.lv, b.y], o); }
   }
   dress(b, w) { // choose the facade module of every bay
-    const C = this.cells, seed = b.i, r = k => hash(seed, k), set = (row, col, m) => { C[(w.base + row * w.nb + col) * 4] = m; }, nb = w.nb, cw = w.L / nb, M = MOD, blank = w.f === 1 || cw < 1.9;
+    const C = this.cells, seed = b.i, r = k => hash(seed, k), set = (row, col, m) => { C[(w.base + row * w.nb + col) * 4] = m; }, nb = w.nb, cw = w.L / nb, M = MOD, part = w.f === 1 || w.f === 2, blank = part || cw < 1.9;
     const up = [[M.pediment, M.entab, M.simple], [M.segment, M.simple, M.arch], [M.entab, M.pediment, M.simple], [M.arch, M.double, M.simple], [M.pediment, M.segment, M.simple], [M.double, M.entab, M.simple]][(r(1) * 6) | 0], shop = M.shop, gate = (nb * (r(2) < .6 ? .5 : r(3))) | 0, midBal = r(4) < .6, risalit = r(5) < .5 ? 1 : 2;
     for (let row = 0; row < b.lv; row++) for (let col = 0; col < nb; col++) {
       let m; const e = Math.min(col, nb - 1 - col), mid = Math.abs(col - (nb - 1) / 2) < 1;
-      if (blank) m = b.s === 0 || b.s === 1 ? (w.f === 1 ? M.blank : row ? M.ashlar : M.rustblank) : w.f === 1 ? M.blank : M.ashlar;
+      if (blank) m = b.s === 0 || b.s === 1 ? (part ? M.blank : row ? M.ashlar : M.rustblank) : part ? M.blank : M.ashlar;
       else if (b.s === 5) m = row === 0 && hash(col, seed) < .3 ? M.ashlar : M.church;
       else if (b.s === 3) m = row === 0 ? M.modground : r(6) < .55 ? M.curtain : M.strip;
       else if (b.s === 4) m = row === 0 ? (w.f === 0 && r(7) < .35 ? shop[(hash(col, seed) * 5) | 0] : M.panground) : (r(8) < .5 && (col + ((r(9) * 3) | 0)) % 3 === 0) ? M.loggia : M.panel;
@@ -85,14 +89,23 @@ export class City {
     }
   }
   setCell(id, v) { if (this.cells[id * 4 + 1] >= v) return false; this.cells[id * 4 + 1] = v; this.dirty.add((id / W) | 0); return true; }
-  wallsNear(x, z, r, fn) { const S = this.gs, i0 = Math.floor((x - r - this.x0) / S), i1 = Math.floor((x + r - this.x0) / S), j0 = Math.floor((z - r - this.z0) / S), j1 = Math.floor((z + r - this.z0) / S), st = ++this._st || (this._st = 1); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = this.wallGrid.get(j * this.gw + i); if (a) for (const w of a) if (w.st !== st) { w.st = st; fn(w); } } }
+  wallsNear(x, z, r, fn) { const S = this.gs, i0 = Math.floor((x - r - this.x0) / S), i1 = Math.floor((x + r - this.x0) / S), j0 = Math.floor((z - r - this.z0) / S), j1 = Math.floor((z + r - this.z0) / S), st = ++this._st || (this._st = 1); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = this.wallGrid.get(j * this.gw + i); if (a) for (const w of a) if (w.f !== 2 && w.st !== st) { w.st = st; fn(w); } } }
 
   geoB() { return { p: [], n: [], a: [], b: [], i: [], v: 0 }; }
   quad(g, P, n, A, B) { const v = g.v; for (let k = 0; k < 4; k++) { g.p.push(P[k][0], P[k][1], P[k][2]); g.n.push(n[0] * 127, n[1] * 127, n[2] * 127, 0); g.a.push(...A[k]); g.b.push(...B); } g.i.push(v, v + 1, v + 2, v, v + 2, v + 3); g.v += 4; }
   meshB(g) { return { position: new Float32Array(g.p), normal: new Int8Array(g.n), aA: new Float32Array(g.a), aB: new Float32Array(g.b), index: g.v > 65535 ? new Uint32Array(g.i) : new Uint16Array(g.i) }; }
+  sideLamps() { // the map lacks lamps in many side streets: fill the dark stretches
+    if (this._sl) return this._sl; const o = this._sl = [], g = new Set(), k = (x, z) => Math.floor(x / 14) * 4096 + Math.floor(z / 14), near = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (g.has(k(x + i * 14, z + j * 14))) return true; return false; }; this.eachN(this.D.lamps, 2, (x, z) => g.add(k(x, z)));
+    for (const e of this.edges) { if (e.br || e.c > 6 || e.len < 24) continue; let sd = hash(e.i, 77) < .5 ? 1 : -1; for (let s = 11; s < e.len - 9; s += 27, sd = -sd) { const p = this.at(e, s, sd * (e.w / 2 + .55)); if (near(p.x, p.z)) continue; o.push([p.x, p.z, Math.atan2(p.dz, p.dx)]); g.add(k(p.x, p.z)); } } return o;
+  }
+  face(b, w, g) { const y = b.y, top = y + b.h, lo = b.m ? y : y - 3; this.quad(g, [[w.ax, lo, w.az], [w.ax, top, w.az], [w.bx, top, w.bz], [w.bx, lo, w.bz]], [w.nx, 0, w.nz], [[0, lo - y, w.base, w.nb], [0, b.h, w.base, w.nb], [w.nb, b.h, w.base, w.nb], [w.nb, lo - y, w.base, w.nb]], [b.i, KIND.wall, w.L / w.nb, w.f]); }
+  bare(b) { // fire walls that show once the house next door is gone
+    const g = this.geoB(), o = b.rings[0], ti = clamp(((b.cx - this.x0) / this.T) | 0, 0, this.N - 1), tj = clamp(((b.cz - this.z0) / this.T) | 0, 0, this.N - 1); for (let j = tj - 1; j <= tj + 1; j++) for (let i = ti - 1; i <= ti + 1; i++) for (const q of this.bTile[j * this.N + i] || []) { if (q === b || q.state || Math.hypot(q.cx - b.cx, q.cz - b.cz) > q.rad + b.rad + 2) continue; for (let k = q.w0; k < q.w0 + q.wn; k++) { const w = this.walls[k]; if (w.f === 2 && [.1, .3, .5, .7, .9].some(t => inside(o, w.ax + (w.bx - w.ax) * t + w.nx * .9, w.az + (w.bz - w.az) * t + w.nz * .9))) { w.f = 1; this.face(q, w, g); } } }
+    return g.v ? this.meshB(g) : null;
+  }
   building(b, g) {
-    const y = b.y, top = y + b.h, lo = b.m ? y : y - 3, Z = [0, 0, 0, 0];
-    for (let q = b.w0; q < b.w0 + b.wn; q++) { const w = this.walls[q], n = [w.nx, 0, w.nz], B = [b.i, KIND.wall, w.L / w.nb, w.f]; this.quad(g, [[w.ax, lo, w.az], [w.ax, top, w.az], [w.bx, top, w.bz], [w.bx, lo, w.bz]], n, [[0, lo - y, w.base, w.nb], [0, b.h, w.base, w.nb], [w.nb, b.h, w.base, w.nb], [w.nb, lo - y, w.base, w.nb]], B);
+    const top = b.y + b.h, Z = [0, 0, 0, 0];
+    for (let q = b.w0; q < b.w0 + b.wn; q++) { const w = this.walls[q]; if (w.f === 2) continue; const n = [w.nx, 0, w.nz]; this.face(b, w, g); 
       if (b.k < 2 && w.f !== 1 && (b.s < 2 || b.s === 5) || b.k === 5 && w.f !== 1) { // moulded eaves
         const pr = w.f === 0 && b.s === 0 ? [[0, -.95], [.12, -.9], [.14, -.62], [.42, -.42], [.46, -.2], [.62, -.12], [.62, .06], [0, .1]] : [[0, -.42], [.22, -.28], [.34, -.06], [.34, .04], [0, .06]], ex = pr[2][0] + .3, tx = (w.bx - w.ax) / w.L, tz = (w.bz - w.az) / w.L, a = [w.ax - tx * ex, w.az - tz * ex], c = [w.bx + tx * ex, w.bz + tz * ex];
         for (let k = 1; k < pr.length; k++) { const [d0, h0] = pr[k - 1], [d1, h1] = pr[k], l = Math.hypot(d1 - d0, h1 - h0), nn = [w.nx * (h1 - h0) / l, -(d1 - d0) / l, w.nz * (h1 - h0) / l], at = (p, d, h) => [p[0] + w.nx * d, top + h, p[1] + w.nz * d]; this.quad(g, [at(a, d0, h0), at(a, d1, h1), at(c, d1, h1), at(c, d0, h0)], nn, [Z, Z, Z, Z], [b.i, KIND.trim, 1, 0]); }
