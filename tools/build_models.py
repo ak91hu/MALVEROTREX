@@ -73,8 +73,8 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     V = snap(V)
     if tris and len(F) > tris:
         V = np.ascontiguousarray(V, np.float32); o = np.zeros(F.size, np.uint32); I = np.ascontiguousarray(F, np.uint32).ravel(); k = 0
-        for lo_, e_ in ((.35, ERR[0]/g.h), (1.5, 9.)):   # as few triangles as the error allows, but never many times the budget
-            if not k or k > tris*4.5: k = meshoptimizer.simplify(o, I, V, target_index_count=int(tris*lo_)*3, target_error=e_, options=meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE)
+        for e_ in (1, 2, 3.4):   # as few triangles as the error allows; thin sheet metal folds when it may stray further
+            if not k or k > tris*4.5: k = meshoptimizer.simplify(o, I, V, target_index_count=int(tris*.35)*3, target_error=e_*ERR[0]/g.h, options=meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE)
         u, F = np.unique(o[:k], return_inverse=True); V, F = V[u].astype(float), F.reshape(-1, 3)
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
     cs = c; G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]

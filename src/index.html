@@ -33,12 +33,12 @@ button:focus-visible{outline:2px solid var(--w);outline-offset:3px}
 .sw{gap:10px}#menu .cred{font-size:13px;line-height:1.45;color:#98948b;max-width:62em}#menu .cred a{color:inherit}
 #keys{display:none;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 26px;font-size:16px;max-width:760px}#keys.on{display:grid}#keys b{display:inline-block;min-width:92px;font-weight:700;color:#fff}#keys span{color:#c4bfb4}
 #hud{z-index:3;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.55)}
-#spd{position:absolute;right:26px;bottom:calc(18px + var(--s));text-align:right;font-weight:300;font-size:92px;line-height:.8;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-#spd small{font-size:19px;font-weight:500;letter-spacing:0;margin-left:7px}
-#bars{position:absolute;right:28px;bottom:calc(112px + var(--s));width:170px;display:grid;gap:7px;font-size:14px;text-align:right}
-#bars i{display:block;height:4px;background:rgba(255,255,255,.22);position:relative}#bars i u{position:absolute;inset:0;background:#fff;transform-origin:right}#bars .b u{background:var(--a)}
-#map{position:absolute;left:22px;bottom:calc(20px + var(--s));width:190px;height:190px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 6px 22px rgba(0,0,0,.4)}
-#st{position:absolute;left:228px;bottom:calc(30px + var(--s));font-size:24px;font-weight:700;max-width:44vw}#st small{display:block;font-size:15px;font-weight:500;color:#e6e1d6}
+#spd{position:absolute;right:22px;bottom:calc(6px + var(--s));width:218px;height:218px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}#spd svg{width:100%;height:100%;overflow:visible}
+#spd div{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;padding-top:6px}#spd span{font-weight:300;font-size:70px;line-height:.86;font-variant-numeric:tabular-nums;letter-spacing:-.03em}#spd small{font-size:15px;font-weight:500;color:#e6e1d6}#spd b{font-size:21px;font-weight:700;line-height:1;margin-top:9px}
+#spd text{fill:#f4f1ea;font-size:11.5px;font-weight:600;text-anchor:middle;dominant-baseline:central}#nd{transform-origin:120px 120px}
+#dmg{position:absolute;right:252px;bottom:calc(24px + var(--s));width:76px;height:146px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));overflow:visible}#dmg path{fill:rgba(244,241,234,.20);stroke:rgba(244,241,234,.92);stroke-width:1.5;stroke-linejoin:round;transition:fill .3s,stroke .3s}#dmg .d1{fill:rgba(255,176,46,.42);stroke:#ffc45c}#dmg .d2{fill:rgba(255,62,30,.55);stroke:#ff6a45}#dmg .d3{fill:rgba(0,0,0,.28);stroke:rgba(244,241,234,.30);stroke-dasharray:3 3}
+#map{position:absolute;left:22px;bottom:calc(20px + var(--s));width:204px;height:204px;filter:drop-shadow(0 2px 7px rgba(0,0,0,.45))}
+#st{position:absolute;left:244px;bottom:calc(30px + var(--s));font-size:24px;font-weight:700;max-width:44vw}#st small{display:block;font-size:15px;font-weight:500;color:#e6e1d6}
 #sc{position:absolute;left:26px;top:20px;font-weight:700;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
 #sc small{display:block;margin-top:5px;font-size:17px;font-weight:500}
 #ht{position:absolute;right:26px;top:22px;display:flex;gap:5px;align-items:center;font-size:17px;opacity:0;transition:opacity .3s}#ht.on{opacity:1}#ht i{width:34px;height:7px;background:rgba(255,255,255,.25);transform:skewX(-20deg)}#ht i.f{background:#ff2e2e}
@@ -49,7 +49,7 @@ button:focus-visible{outline:2px solid var(--w);outline-offset:3px}
 #big{position:absolute;inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;background:rgba(8,6,5,.45)}#big h2{font-size:clamp(48px,9vw,120px);font-weight:800;line-height:.9;letter-spacing:-.02em}#big p{font-size:22px;margin-top:12px}
 #att{position:absolute;right:10px;bottom:3px;font-size:11px;color:rgba(255,255,255,.72)}
 #touch{display:none;z-index:4;pointer-events:none}.touch #touch{display:block}#touch button{position:absolute;pointer-events:auto;width:84px;height:84px;border-radius:50%;background:rgba(10,12,15,.34);border:2px solid rgba(255,255,255,.5);font-weight:700;font-size:15px}
-.touch #map{width:120px;height:120px;top:84px;left:16px;bottom:auto}.touch #st{left:16px;bottom:auto;top:212px;font-size:18px}.touch #spd{bottom:auto;top:58px;font-size:58px}.touch #bars{bottom:auto;top:116px}
+.touch #map{width:120px;height:120px;top:84px;left:16px;bottom:auto}.touch #st{left:16px;bottom:auto;top:212px;font-size:18px}.touch #spd{bottom:auto;top:52px;width:128px;height:128px}.touch #spd span{font-size:40px}.touch #spd b{display:none}.touch #spd text{display:none}.touch #dmg{bottom:auto;top:62px;right:158px;width:50px;height:96px}
 @media(max-height:620px){#menu .in{gap:14px;justify-content:flex-start}#load h1,#menu h1{font-size:clamp(38px,9vh,60px)}.go button{font-size:24px}}
 @media(max-width:640px){#menu{background:rgba(8,9,11,.74)}#cb{font-size:32px}#st{font-size:18px}.opt{grid-template-columns:1fr;gap:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -57,7 +57,7 @@ button:focus-visible{outline:2px solid var(--w);outline-offset:3px}
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="Game view"></canvas>
-<div id="hud" class="scr"><div id="sc"></div><div id="mi"></div><div id="ht"><span>HEAT</span><i></i><i></i><i></i></div><div id="cb"></div><canvas id="map" width="380" height="380"></canvas><div id="st"></div><div id="bars"><div>Body<i><u id="hp"></u></i></div><div>Boost<i class="b"><u id="bo"></u></i></div></div><div id="spd"><span id="sv">0</span><small>km/h</small></div><div id="tip"></div><div id="big"><div><h2></h2><p></p></div></div><div id="att">&copy; OpenStreetMap contributors</div></div>
+<div id="hud" class="scr"><div id="sc"></div><div id="mi"></div><div id="ht"><span>HEAT</span><i></i><i></i><i></i></div><div id="cb"></div><canvas id="map" width="408" height="408"></canvas><div id="st"></div><svg id="dmg" viewBox="0 0 92 176" aria-hidden="true"></svg><div id="spd"><svg viewBox="0 0 240 240" aria-hidden="true"></svg><div><span id="sv">0</span><small>km/h</small><b id="gr">N</b></div></div><div id="tip"></div><div id="big"><div><h2></h2><p></p></div></div><div id="att">&copy; OpenStreetMap contributors</div></div>
 <div id="touch" class="scr"><button data-k="KeyA" style="left:18px;bottom:26px">Left</button><button data-k="KeyD" style="left:116px;bottom:26px">Right</button><button data-k="KeyW" style="right:18px;bottom:66px">Gas</button><button data-k="KeyS" style="right:116px;bottom:26px">Brake</button><button data-k="Space" style="right:116px;bottom:122px;width:66px;height:66px">Drift</button><button data-k="ShiftLeft" style="right:26px;bottom:164px;width:66px;height:66px">Boost</button><button data-k="Escape" style="left:50%;margin-left:-26px;top:10px;width:52px;height:40px;border-radius:10px">Menu</button></div>
 <div id="menu" class="scr"><div class="in"><header><h1>MALVERO<br>TREX</h1></header><p class="sub">Real Budapest streets. One indestructible attitude, one very destructible pickup.</p>
 <div class="go"><button id="bPlay">Drive</button><button id="bSprint">City sprint<small>Race the clock from landmark to landmark</small></button><button id="bRamp">Rampage<small>90 seconds. Break everything.</small></button></div>

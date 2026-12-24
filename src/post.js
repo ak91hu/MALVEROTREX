@@ -11,7 +11,7 @@ import { G, hash, V3 } from './core.js';
 import { U, skyMat, hazeNode } from './materials.js';
 
 export const TIMES = {
-  day: { name: 'Day', sun: 9.2, env: 1.5, sky: 1.0, exp: .60, night: 0, haze: [.50, .62, .82], hs: [.95, .90, .80], hd: .00013, sc: [1, .955, .87], wet: 0, tint: [1.02, 1.0, .98], sat: 1.05, con: 1.05 },
+  day: { name: 'Day', sun: 9.2, env: 1.8, sky: 1.0, exp: .60, night: 0, haze: [.50, .62, .82], hs: [.95, .90, .80], hd: .00013, sc: [1, .955, .87], wet: 0, tint: [1.02, 1.0, .98], sat: 1.05, con: 1.05 },
   gold: { name: 'Golden hour', sun: 7.4, env: .60, sky: .62, exp: .92, night: .28, haze: [.74, .60, .52], hs: [1.9, 1.10, .50], hd: .00030, sc: [1, .63, .32], wet: 0, tint: [1.03, 1.0, .95], sat: 1.04, con: 1.05 },
   night: { name: 'Night', sun: .42, env: .040, sky: .034, exp: 2.3, night: 1, haze: [.030, .036, .052], hs: [.05, .055, .07], hd: .00042, sc: [.62, .74, 1], wet: 1, tint: [.98, 1.0, 1.05], sat: 1.04, con: 1.04 },
 };

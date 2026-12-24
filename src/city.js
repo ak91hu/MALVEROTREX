@@ -3,6 +3,7 @@ import earcut from 'earcut';
 import { hash, clamp, english } from './util.js';
 
 const Q = 20, W = 2048;
+const GREAT = { parliament: [6.4, 15, 2.6], basilica: [10.4, 3, 4.6], matthias: [8.4, 15, 3.8], castle: [6.8, 1, 4.2], bastion: [8, 3, 3.6], opera: [6.8, 3, 4.2], market: [8.6, 3, 4.6], keleti: [8.6, 3, 4.6], nyugati: [8.6, 3, 4.6], synagogue: [8.6, 15, 4], finearts: [8.6, 0, 4.4], kunsthalle: [8.6, 16, 4.4], museum: [8.4, 0, 4.2] }; // storey height, window module and bay width of the great buildings
 export const MOD = { pediment: 0, segment: 1, entab: 2, arch: 3, double: 4, simple: 5, balcony: 6, baroque: 7, baroqueS: 8, court: 9, panel: 10, loggia: 11, curtain: 12, strip: 13, blank: 14, church: 15, ashlar: 16, shoparch: 17, gate: 18, rustwin: 19, shop: [20, 21, 22, 28, 29], rustblank: 23, barground: 24, modground: 25, panground: 26, garage: 27 };
 export const KIND = { wall: 0, roofRed: 2, roofDark: 3, roofFlat: 4, trim: 5, brick: 6, inner: 7, slab: 8, stone: 9, copper: 10, gold: 11, zinc: 12, glass: 13, core: 14, furn: 15 };
 const faded = c => { const l = c[0] * .3 + c[1] * .59 + c[2] * .11; return c.map((v, i) => clamp(l + (v - l) * .74 + [.012, .004, -.012][i], 0, 1)); };
@@ -56,11 +57,12 @@ export class City {
   initBuildings() {
     const D = this.D, B = this.B = [], n = D.b.length; let cells = 0; const walls = [], riv = D.river.flatMap(o => o.map(r => this.dec(r))), wet = (x, z) => { let c = false; for (const r of riv) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
     for (let i = 0; i < n; i++) {
-      const b = D.b[i], rings = b.r.map(r => this.dec(r)), h = b.h / 10, s = b.s, m = (b.m || 0) / 10, par = s === 0 ? .7 : s === 1 ? .4 : .35, lv = Math.max(1, m ? Math.round((h - m) / 3.9) : b.l), H = h - m, gh = lv === 1 ? Math.max(1.5, H - par) : Math.min({ 0: 4.6, 1: 3.9, 3: 4.2, 4: 3.6, 5: 5, 6: 3.4, 7: 3.2 }[s], H * .6), fh = lv > 1 ? (H - gh - par) / (lv - 1) : 4;
+      const b = D.b[i], big = GREAT[b.lm]; if (big) { b.s = big[1] === 15 ? 5 : b.lm === 'castle' ? 1 : 0; if (b.lm === 'castle') { b.h = 355; b.rh = 75; } else if (b.lm === 'parliament' && b.h === 760) { b.h = 960; b.rh = 240; } else if (b.lm === 'matthias' && b.h === 650) { b.h = 790; b.rh = 250; b.k = 2; } }
+      const rings = b.r.map(r => this.dec(r)), h = b.h / 10, s = b.s, m = (b.m || 0) / 10, par = s === 0 ? .7 : s === 1 ? .4 : .35, H = h - m, lv = Math.max(1, big ? Math.round(H / big[0]) : m ? Math.round(H / 3.9) : b.l), gh = big ? (H - par) / lv : lv === 1 ? Math.max(1.5, H - par) : Math.min({ 0: 4.6, 1: 3.9, 3: 4.2, 4: 3.6, 5: 5, 6: 3.4, 7: 3.2 }[s], H * .6), fh = big ? gh : lv > 1 ? (H - gh - par) / (lv - 1) : 4;
       let cx = 0, cz = 0; const o = rings[0]; for (let k = 0; k < o.length; k += 2) { cx += o[k]; cz += o[k + 1]; } cx /= o.length / 2; cz /= o.length / 2; let rad = 0; for (let k = 0; k < o.length; k += 2) rad = Math.max(rad, Math.hypot(o[k] - cx, o[k + 1] - cz)); if (wet(cx, cz) || this.onDeck(cx, cz)) { b.r = null; continue; } // moored boats and bridge towers are not houses
       const tint = b.rgb !== undefined ? [(b.rgb >> 16) / 255, (b.rgb >> 8 & 255) / 255, (b.rgb & 255) / 255] : PAL[b.c].map((v, q) => clamp(v * (1 + (hash(i, q) - .5) * .06 + (hash(i, 9) - .5) * .16), 0, 1));
       const q = { i: B.length, rings, h: H, m, y: b.y / 10 + m, s, lv, gh, fh, k: b.k, ins: b.i, d: (b.d || 0) / 10, rh: b.rh ? b.rh / 10 : 0, tint: faded(tint).map(lin), cx, cz, rad, lm: b.lm, part: b.pt, w0: walls.length, wn: 0, ground: 0, broken: 0, state: 0, c: 0 };
-      rings.forEach((r, ri) => { const nv = r.length / 2; for (let k = 0; k < nv; k++) { const f = +b.f[ri][k], e = (k + 1) % nv, ax = r[k * 2], az = r[k * 2 + 1], bx = r[e * 2], bz = r[e * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < .15) continue; const nb = Math.max(1, Math.round(L / (s === 5 ? 4.6 : 3.3))); walls.push({ ax, az, bx, bz, L, nx: (bz - az) / L, nz: -(bx - ax) / L, b: q.i, f, nb, base: cells, id: walls.length }); cells += nb * lv; if (!m && f !== 2) q.ground += nb; } });
+      rings.forEach((r, ri) => { const nv = r.length / 2; for (let k = 0; k < nv; k++) { const f = +b.f[ri][k], e = (k + 1) % nv, ax = r[k * 2], az = r[k * 2 + 1], bx = r[e * 2], bz = r[e * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < .15) continue; const nb = Math.max(1, Math.round(L / (big ? big[2] : s === 5 ? 4.6 : 3.3))); walls.push({ ax, az, bx, bz, L, nx: (bz - az) / L, nz: -(bx - ax) / L, b: q.i, f, nb, base: cells, id: walls.length }); cells += nb * lv; if (!m && f !== 2) q.ground += nb; } });
       q.wn = walls.length - q.w0; B.push(q); b.r = null;
     }
     this.walls = walls; this.cellH = Math.ceil(cells / W); this.cells = new Uint8Array(W * this.cellH * 4); this.cellCount = cells; this.dirty = new Set();
@@ -72,11 +74,12 @@ export class City {
     const bt = this.bldData = new Float32Array(1024 * Math.ceil(n * 2 / 1024) * 4); for (const b of B) { const o = b.i * 8; bt.set([...b.tint, 0, b.gh, b.fh, b.lv, b.y], o); }
   }
   dress(b, w) { // choose the facade module of every bay
-    const C = this.cells, seed = b.i, r = k => hash(seed, k), set = (row, col, m) => { C[(w.base + row * w.nb + col) * 4] = m; }, nb = w.nb, cw = w.L / nb, M = MOD, part = w.f === 1 || w.f === 2, blank = part || cw < 1.9;
+    const C = this.cells, seed = b.i, r = k => hash(seed, k), set = (row, col, m) => { C[(w.base + row * w.nb + col) * 4] = m; }, nb = w.nb, cw = w.L / nb, M = MOD, big = GREAT[b.lm], part = !big && (w.f === 1 || w.f === 2), blank = part || cw < 1.9;
     const up = [[M.pediment, M.entab, M.simple], [M.segment, M.simple, M.arch], [M.entab, M.pediment, M.simple], [M.arch, M.double, M.simple], [M.pediment, M.segment, M.simple], [M.double, M.entab, M.simple]][(r(1) * 6) | 0], shop = M.shop, gate = (nb * (r(2) < .6 ? .5 : r(3))) | 0, midBal = r(4) < .6, risalit = r(5) < .5 ? 1 : 2;
     for (let row = 0; row < b.lv; row++) for (let col = 0; col < nb; col++) {
       let m; const e = Math.min(col, nb - 1 - col), mid = Math.abs(col - (nb - 1) / 2) < 1;
       if (blank) m = b.s === 0 || b.s === 1 ? (part ? M.blank : row ? M.ashlar : M.rustblank) : part ? M.blank : M.ashlar;
+      else if (big && big[1] !== 15) m = row || b.m ? (row === b.lv - 1 && b.lv > 2 && big[1] !== 3 ? M.arch : big[1]) : b.lm === 'bastion' || b.lm === 'keleti' ? M.arch : M.rustwin;
       else if (b.s === 5) m = row === 0 && hash(col, seed) < .3 ? M.ashlar : M.church;
       else if (b.s === 3) m = row === 0 ? M.modground : r(6) < .55 ? M.curtain : M.strip;
       else if (b.s === 4) m = row === 0 ? (w.f === 0 && r(7) < .35 ? shop[(hash(col, seed) * 5) | 0] : M.panground) : (r(8) < .5 && (col + ((r(9) * 3) | 0)) % 3 === 0) ? M.loggia : M.panel;
@@ -113,7 +116,7 @@ export class City {
       } }
     this.roof(b, g, top);
   }
-  roofKind(b) { return b.s === 3 || b.s === 4 || b.s === 7 || b.k === 0 ? KIND.roofFlat : b.k === 5 || b.lm === 'parliament' || b.s === 5 || hash(b.i, 31) < .16 ? KIND.roofDark : KIND.roofRed; }
+  roofKind(b) { return b.lm === 'matthias' ? KIND.roofRed : b.lm === 'castle' ? KIND.roofDark : b.s === 3 || b.s === 4 || b.s === 7 || b.k === 0 ? KIND.roofFlat : b.k === 5 || b.lm === 'parliament' || b.s === 5 || hash(b.i, 31) < .16 ? KIND.roofDark : KIND.roofRed; }
   mitre(b, w) { // how far a ledge runs past each end of the wall to meet the one round the corner, per metre of depth
     if (w.mA !== undefined) return; const W = this.walls, at = (x, z, end) => { for (let q = b.w0; q < b.w0 + b.wn; q++) { const o = W[q]; if (o === w || o.f === 2) continue; if (Math.hypot((end ? o.ax : o.bx) - x, (end ? o.az : o.bz) - z) < .2) { const k = (end ? 1 : -1) / w.L, c = o.nx * w.nx + o.nz * w.nz, s = o.nx * (w.bx - w.ax) * k + o.nz * (w.bz - w.az) * k; return clamp(s / (1 + Math.max(c, -.6)), -1.2, 1.2); } } return 0; };
     w.mA = at(w.ax, w.az, 0); w.mB = at(w.bx, w.bz, 1);
@@ -148,6 +151,9 @@ export class City {
       const tip = top + rh, w = Math.min(.35, b.rad * .1), a = w * 5; for (let e = 0; e < 4; e++) { const c = Math.cos(e * Math.PI / 2), s = Math.sin(e * Math.PI / 2), c2 = Math.cos((e + 1) * Math.PI / 2), s2 = Math.sin((e + 1) * Math.PI / 2); tri([[b.cx + c * w, tip - w, b.cz + s * w], [b.cx + c2 * w, tip - w, b.cz + s2 * w], [b.cx, tip + a, b.cz]], KIND.gold); }
     } else { fill(R, () => top, kind);
       if (!b.lm && b.rad > 7 && (b.s === 3 || b.s === 4 || b.s === 0)) for (let c = 0; c < 2 + (hash(hs, 41) * 4 | 0); c++) { const a = hash(hs, c + 90) * 6.28, l = hash(hs, c + 95) * b.rad * .5, x = b.cx + Math.cos(a) * l, z = b.cz + Math.sin(a) * l; if (!inside(R[0], x, z) || R.slice(1).some(r => inside(r, x, z))) continue; const big = c === 0, w = big ? 2.1 : .7 + hash(hs, c + 97) * .5, d = big ? 1.7 : .6, h = big ? 2.5 : 1 + hash(hs, c + 99) * .5, W0 = this.walls[b.w0], ux = (W0.bx - W0.ax) / W0.L, uz = (W0.bz - W0.az) / W0.L; this.solid(g, b, [[-w, -d], [w, -d], [w, d], [-w, d]].map(([p, q]) => [x + ux * p - uz * q, z + uz * p + ux * q]), top - .1, top + h, big ? KIND.trim : KIND.zinc, big ? KIND.roofFlat : KIND.zinc); } }
+    if ((b.lm === 'parliament' || b.lm === 'matthias') && b.rad > 4) for (let i = b.w0; i < b.w0 + b.wn; i++) { // gothic pinnacles along the eaves
+      const w = this.walls[i], n = Math.round(w.L / 5.2); if (w.f === 2) continue; for (let c = 0; c < n; c++) { const t = (c + .5) / n, x = w.ax + (w.bx - w.ax) * t + w.nx * .1, z = w.az + (w.bz - w.az) * t + w.nz * .1, tx = (w.bx - w.ax) / w.L, tz = (w.bz - w.az) / w.L, box = k => [[-k, -k], [k, -k], [k, k], [-k, k]].map(([p, q]) => [x + tx * p - tz * q, z + tz * p + tx * q]), C = box(.46); this.solid(g, b, box(.34), top - 1.8, top + 1.5, KIND.trim); this.solid(g, b, C, top + 1.5, top + 1.72, KIND.trim); for (let e = 0; e < 4; e++) tri([[C[e][0], top + 1.72, C[e][1]], [C[(e + 1) % 4][0], top + 1.72, C[(e + 1) % 4][1]], [x, top + 4.4, z]], KIND.trim); }
+    }
   }
   interior(b) { // inner faces and floor slabs, built the first time a building is breached
     const g = this.geoB(), Z = [0, 0, 0, 0], y = b.y, th = .32;
