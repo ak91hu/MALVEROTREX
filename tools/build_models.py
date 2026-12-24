@@ -68,7 +68,7 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
             P0 = V[k]; Q = P0.copy()
             for _ in range(5):
                 for q in pair: m_ = np.stack([at(q, Q+e)-at(q, Q-e) for e in np.eye(3)*.5], 1)/g.h; Q -= m_*(at(q, Q)/((m_**2).sum(1)+1e-6)/g.h)[:, None]
-            far = np.linalg.norm(Q-P0, axis=1) > 1.6; Q[far] = P0[far]; V[k] = Q
+            far = np.linalg.norm(Q-P0, axis=1) > 1.8*r; Q[far] = P0[far]; V[k] = Q
         return V
     V = snap(V)
     if tris and len(F) > tris:
@@ -76,7 +76,7 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
     cs = c; G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
-    V = snap(V)
+    V = snap(V, 1.5)
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
@@ -123,7 +123,7 @@ def vehicle(S):
         for nm, q in win:
             pane = np.maximum(np.maximum(gh+.006, -(gh+.006+1.9*g.h)), q)
             for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=S.get("edge", .13)*1.25 if D else None, sharp=((gh+.006, q),))
-        trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-.028, -(wins-.001))); shell = np.maximum(shell, -(wins-.022)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07, sharp=((gh+.001, wins-.028), (gh+.001, .001-wins))); frame = ((gh, wins-.022),)
+        bw = S.get("frame", .022); trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-bw-.006, -(wins-.001))); shell = np.maximum(shell, -(wins-bw)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07, sharp=((gh+.001, wins-bw-.006), (gh+.001, .001-wins))); frame = ((gh, wins-bw),)
     else: ext = body; frame = ()
     for b in S.get("cut", []): body = smax(body, -g.box(*b), .03)
     ext0 = body.copy(); regs = {}
@@ -169,7 +169,7 @@ def trex_grille(g, ext, S):
     x, y, z, az = g.x, g.y, g.z, g.az; q = S["gr"](x, y, az); s = np.abs((y*17) % 1-.5)*.028-.007; return [("bumperF", np.maximum(np.maximum(ext+.012+np.where(np.abs(y-.79) > .085, np.maximum(s, 0)*1.4, .004), q+.004), 2.2-x), BLACK, .09)]
 def TREX():
     fang = [(.50, .985, .01), (.905, .985, .02), (.90, .80, .02), (.80, .62, .01), (.755, .70, .01), (.70, .90, .02), (.55, .93, .02)]; gr = FP([(-1, .62, 0), (.70, .62, .05), (.755, .72, .03), (.69, .885, .03), (.53, .925, .03), (.48, .985, .01), (-1, .985, 0)], 2.2)
-    return dict(L=5.46, W=1.93, H=1.89, h=.0125, tris=64000, detail=1, axles=(1.66, -1.62), R=.415, ww=.29, rim=.262, spokes=6, tz=.835, wtris=9000, flare=.03, k1=.09, k2=.06, crease=(.98, .010), k3=.10,
+    return dict(L=5.46, W=1.93, H=1.89, h=.0125, tris=64000, detail=1, frame=.034, axles=(1.66, -1.62), R=.415, ww=.29, rim=.262, spokes=6, tz=.835, wtris=9000, flare=.03, k1=.09, k2=.06, crease=(.98, .010), k3=.10,
         side=[(2.50, .33, .06), (2.70, .47, .08), (2.735, .80, .2), (2.70, 1.045, .07), (2.45, 1.135, .25), (1.2, 1.20, .3), (-.9, 1.235, .1), (-1.16, 1.27, .1), (-2.62, 1.29, .05), (-2.70, 1.24, .05), (-2.675, .66, .03), (-2.735, .64, .03), (-2.73, .47, .05), (-2.45, .40, .1), (2.0, .30, .2)],
         top=[(2.74, 0), (2.725, .35, .3), (2.66, .74, .25), (2.42, .945, .2), (1.6, .965, .4), (-2.4, .965, .3), (-2.68, .93, .08), (-2.74, .55, .1), (-2.74, 0)], sec=[(0, .29), (.86, .30, .05), (.93, .42, .1), (.965, .80, .2), (.955, 1.02, .06), (.905, 1.20, .1), (.86, 1.285, .04), (0, 1.31)],
         cab=[(1.40, 1.13), (.52, 1.80, .16), (.05, 1.885, .4), (-.70, 1.875, .3), (-1.02, 1.80, .10), (-1.13, 1.15)], cabmid=.1, rearmid=-.88, belt=1.20, cabz=(.885, .665, 1.2, 1.86), cabin=((0.02, .82, 0), (1.04, .42, .80)), seats=(.42, -.50), wrap=.15,
