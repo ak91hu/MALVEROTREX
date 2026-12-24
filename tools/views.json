@@ -231,17 +231,22 @@
    [
     [
      "ppl_line",
-     "const w=G.world,c=G.city;G.traffic.ai.length=0;w.updatePeds=dt=>w.posePeds(dt);w.peds.forEach((p,i)=>{p.on=i<12;if(!p.on)return;const q=P(6+(i%2)*1.1,-6.05+i*1.1,0);p.x=q[0];p.z=q[2];p.y=c.ground(p.x,p.z).h;const f=G.player.ch.fwd;p.a=Math.atan2(-f.z,-f.x)+(i%3-1)*.35;p.mode='idle';p.v=0;p.pan=0;p.rx=0;p.act=i%4;p.st='';p.fresh=true;p.seed=(i*.37)%1});look(P(-1.6,-.4,1.75),P(6,-.4,.95),62)",
+     "const w=G.world,c=G.city;G.traffic.ai.length=0;w.updatePeds=dt=>w.posePeds(dt);w.peds.forEach((p,i)=>{p.on=i<12;if(!p.on)return;const q=P(10+(i%2)*1.1,-6.05+i*1.1,0);p.x=q[0];p.z=q[2];p.y=c.ground(p.x,p.z).h;const f=G.player.ch.fwd;p.a=Math.atan2(-f.z,-f.x)+(i%3-1)*.35;p.mode='idle';p.v=0;p.pan=0;p.rx=0;p.act=i%4;p.st='';p.fresh=true;p.seed=(i*.37)%1});look(P(3.8,-.4,1.75),P(10,-.4,.95),62)",
      30
     ],
     [
      "ppl_left",
-     "look(P(2.6,-3.6,1.6),P(6,-3.6,1.0),52)",
+     "look(P(6.6,-3.6,1.6),P(10,-3.6,1.0),52)",
      10
     ],
     [
      "ppl_right",
-     "look(P(2.6,3.2,1.6),P(6,3.2,1.0),52)",
+     "look(P(6.6,3.2,1.6),P(10,3.2,1.0),52)",
+     10
+    ],
+    [
+     "ppl_sun",
+     "const d=G.stage.dir;G.world.peds.forEach((p,i)=>{if(p.on){p.a=Math.atan2(d.z,d.x)+(i%3-1)*.3}});const c=G.world.peds[5],k=Math.atan2(d.z,d.x)+.5;look([c.x+Math.cos(k)*4.2,c.y+1.6,c.z+Math.sin(k)*4.2],[c.x,c.y+1,c.z],60)",
      10
     ],
     [
@@ -256,7 +261,7 @@
     ],
     [
      "ppl_walk",
-     "G.world.peds.forEach((p,i)=>{if(p.on){p.v=1.35;p.a+=1.2;p.ph=i*.17}});look(P(-1.6,-.4,1.75),P(6,-.4,.95),62)",
+     "G.world.peds.forEach((p,i)=>{if(p.on){p.v=1.35;p.a+=1.2;p.ph=i*.17}});look(P(3.8,-.4,1.75),P(10,-.4,.95),62)",
      40
     ],
     [
@@ -266,7 +271,7 @@
     ],
     [
      "ppl_hit",
-     "delete G.world.updatePeds;G.world.peds.forEach((p,i)=>{if(p.on){p.mode='walk';const f=G.player.ch.fwd;G.world.knock(p,f.x*(5+i%4*3),f.z*(5+i%4*3))}});look(P(1,-4,2.6),P(9,0,.6),66)",
+     "delete G.world.updatePeds;G.world.peds.forEach((p,i)=>{if(p.on){p.mode='walk';const f=G.player.ch.fwd;G.world.knock(p,f.x*(5+i%4*3),f.z*(5+i%4*3))}});look(P(4,-5,2.6),P(13,0,.6),66)",
      26
     ],
     [

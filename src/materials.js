@@ -50,7 +50,7 @@ function groundMat() {
   alb = select(l.equal(1), mix(mcS(u0, 2).level(7).rgb, alb, .42).mul(vec3(.78, .755, .715)).mul(N1.a.sub(.5).mul(.30).add(1)), alb);
   alb = select(isRoad, alb.mul(.82), select(isGreen, alb.mul(vec3(.58, .80, .48)), alb));
   // oil-darkened lanes and tar-sealed joints
-  const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(smoothstep(.52, .66, N0.a)).mul(select(l.equal(0), float(.26), float(0))); alb = alb.mul(float(1).sub(tar));
+  const cv = N0.b.add(noise(xz.mul(.9)).a.sub(.5).mul(.006)).sub(.5), cw2 = fwidth(cv).max(.0004), tar = smoothstep(cw2.add(.0022), cw2.mul(.4).add(.0008), abs(cv)).mul(clamp(float(.003).div(cw2), 0, 1)).mul(smoothstep(.40, .55, N0.a)).mul(select(l.equal(0), float(.5), float(0))); alb = alb.mul(float(1).sub(tar));
   // resurfaced stretches with a sealed edge, drain covers, drips
   const pf = N0.g.mul(.62).add(N1.a.mul(.38)), pw = fwidth(pf).max(.0006), resurf = smoothstep(pw.negate(), pw, pf.sub(.545)).mul(select(l.equal(0), float(1), float(0))), seam = smoothstep(pw.mul(1.5).add(.0022), pw.mul(.5), abs(pf.sub(.545))).mul(select(l.equal(0), clamp(float(.0035).div(pw), 0, 1), float(0)));
   alb = mix(alb, alb.mul(vec3(.78, .785, .80)), resurf).mul(float(1).sub(seam.mul(.62)));
@@ -81,7 +81,7 @@ export const KC = uniform(new THREE.Vector3(0, 0, -1)); // centre and radius of 
 const DROP = 30; // module of the bracket row under the eaves
 function buildingMat(city, inner, kit) {
   const m = std(), lite = q.name === 'Low', cell = i => { const k = int(i.add(.5)); return textureLoad(city.cellTex, ivec2(k.mod(2048), k.div(2048))); }, bld = (id, k) => { const i = int(floor(id.add(.5))).mul(2).add(k); return textureLoad(city.bldTex, ivec2(i.mod(1024), i.div(1024))); };
-  const fall = (pl, id) => { const c0 = bld(id, 0).w.sub(1).max(0).toVar(), b1 = bld(id, 1), jig = sin(pl.x.mul(1.7).add(pl.z.mul(2.3)).add(pl.y.mul(.9))).mul(c0).mul(1.6); return vec3(pl.x.add(jig.mul(.8)), pl.y.sub(c0.mul(c0).mul(b1.x.add(b1.y.mul(b1.z)).add(12))).add(jig.mul(.4)), pl.z.add(jig.mul(-.7))); }; // collapse: the shell drops, shears and rattles
+  const fall = (pl, id) => { const c0 = bld(id, 0).w.sub(1).max(0).toVar(), b1 = bld(id, 1), lean = c0.mul(c0).mul(pl.y.sub(b1.w).max(0)).mul(.16), a = id.mul(2.4); return vec3(pl.x.add(cos(a).mul(lean)), pl.y.sub(c0.mul(c0).mul(b1.x.add(b1.y.mul(b1.z)).add(12))), pl.z.add(sin(a).mul(lean))); }; // collapse: the shell drops as fast as things fall and leans over while it goes
   const P = positionWorld, up = vec3(0, 1, 0), dist = length(P.sub(cameraPosition));
   let bid, N, WN, R, kind, isWall, isInner, idx, col, row, u, v, fv, cw, eave, code, B0, B1, aA, aB, geoN, depth, beside;
   if (kit) {
@@ -260,9 +260,9 @@ function pedMat() { // skinned people: bone matrices from a texture, one row a p
   const N0 = normalize(Fn(() => { const r = bones(); return vec3(dot(r[0].xyz, n.xyz), dot(r[1].xyz, n.xyz), dot(r[2].xyz, n.xyz)); })().toVarying());
   const c = texture(T.people, uv()).depth(int(I.y.toVarying().add(.5))), k = floor(kd.toVarying().add(.5)), is = i => k.equal(i), hair = is(3), sd = I.w.toVarying(), ao = n.w.toVarying(); m.maskNode = hair.not().or(c.a.greaterThan(.42)); m.maskShadowNode = m.maskNode;
   const V = normalize(cameraPosition.sub(positionWorld)), N = N0.mul(select(hair.not().and(dot(N0, V).lessThan(-.2)), float(-1), float(1)));
-  const dye = vec3(h11(sd.add(.13)), h11(sd.add(.37)), h11(sd.add(.71))).sub(.5).mul(.34).add(1).mul(h11(sd.add(.91)).mul(.5).add(.72)), fw = fwidth(uv().x), weave = noise(uv().mul(46)).a.sub(.5).mul(smoothstep(.0012, .0002, fw)).mul(.34).add(1);
+  const dye = vec3(h11(sd.add(.13)), h11(sd.add(.37)), h11(sd.add(.71))).sub(.5).mul(.30).add(1).mul(h11(sd.add(.91)).mul(.55).add(1.05)), fw = fwidth(uv().x), weave = noise(uv().mul(46)).a.sub(.5).mul(smoothstep(.0012, .0002, fw)).mul(.34).add(1);
   const alb = c.rgb.mul(select(is(1), dye.mul(weave), select(hair, vec3(h11(sd.add(.53)).mul(.5).add(.75)), vec3(1)))), rim = pow(float(1).sub(saturate(dot(N, V))), 3);
-  m.normalNode = transformNormalToView(N); m.colorNode = alb.add(alb.mul(rim).mul(select(is(1), float(.22), float(.06)))); m.roughnessNode = select(is(0), float(.52), select(is(1), float(.90), select(is(3), float(.50), select(is(4), float(.12), select(is(6), float(.18), float(.55)))))); m.emissiveNode = spill(alb, positionWorld, N).add(select(is(6), alb.mul(.7), vec3(0))); m.aoNode = ao.mul(canyon(positionWorld, 1)); return m;
+  m.normalNode = transformNormalToView(N); m.colorNode = alb.add(alb.mul(rim).mul(select(is(1), float(.22), float(.06)))); m.roughnessNode = select(is(0), float(.52), select(is(1), float(.90), select(is(3), float(.50), select(is(4), float(.12), select(is(6), float(.18), float(.55)))))); m.emissiveNode = spill(alb, positionWorld, N).add(select(is(6), alb.mul(.7), vec3(0))).add(alb.mul(U.sunCol).mul(vec3(1, .96, .90)).mul(N.y.mul(-.45).add(.75)).mul(ao).mul(canyon(positionWorld, 0)).mul(.22)); m.aoNode = ao.mul(canyon(positionWorld, 1)); return m;
 }
 
 function farMat() { // suburbs on the horizon: window rows only, no detail
