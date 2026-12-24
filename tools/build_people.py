@@ -1,6 +1,6 @@
 # Builds the pedestrians from the CC0 MakeHuman body, clothes, hair and skins: assets/people.bin.gz and assets/people*.webp.
 # python tools/build_people.py <cache folder>   (needs numpy, pillow and node with meshoptimizer)
-import sys,os,json,struct,zlib,gzip,re,io,subprocess,urllib.request
+import threading,sys,os,json,struct,zlib,gzip,re,io,subprocess,urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 import numpy as np
@@ -13,9 +13,11 @@ def get(u,a=None,b=None):
         try: return urllib.request.urlopen(urllib.request.Request(u,headers={**HDR,**({'Range':f'bytes={a}-{b}'} if a is not None else {})}),timeout=90).read()
         except Exception:
             if t==4: raise
+def put(f,d): # whole or not at all: several workers share the folder
+    t=f'{f}.{os.getpid()}.{threading.get_ident()}'; open(t,'wb').write(d); os.replace(t,f)
 def core(p):
     f=os.path.join(CACHE,'core',p)
-    if not os.path.exists(f): os.makedirs(os.path.dirname(f),exist_ok=True); d=get(RAW+p); open(f,'wb').write(d)
+    if not os.path.exists(f): os.makedirs(os.path.dirname(f),exist_ok=True); put(f,get(RAW+p))
     return f
 class Zip: # reads single files out of a remote zip
     def __init__(s,n):
@@ -23,11 +25,11 @@ class Zip: # reads single files out of a remote zip
         if os.path.exists(ix): s.f=json.load(open(ix)); return
         L=int(urllib.request.urlopen(urllib.request.Request(s.u,method='HEAD',headers=HDR),timeout=60).headers['Content-Length']); e=get(s.u,max(0,L-65600),L-1); i=e.rfind(b'PK\5\6'); _,sz,off=struct.unpack('<HII',e[i+10:i+20]); d=get(s.u,off,off+sz-1); p=0; s.f={}
         while d[p:p+4]==b'PK\1\2': m,=struct.unpack('<H',d[p+10:p+12]); cs,us,nl,xl,cl=struct.unpack('<IIHHH',d[p+20:p+34]); lo,=struct.unpack('<I',d[p+42:p+46]); s.f[d[p+46:p+46+nl].decode('utf8','replace')]=(m,cs,us,lo); p+=46+nl+xl+cl
-        json.dump(s.f,open(ix,'w'))
+        put(ix,json.dumps(s.f).encode())
     def get(s,n):
         f=os.path.join(CACHE,s.n,n)
         if not os.path.exists(f):
-            m,cs,us,lo=s.f[n]; d=get(s.u,lo,lo+600+cs); nl,xl=struct.unpack('<HH',d[26:30]); r=d[30+nl+xl:30+nl+xl+cs]; r=r if m==0 else zlib.decompress(r,-15); os.makedirs(os.path.dirname(f),exist_ok=True); open(f,'wb').write(r)
+            m,cs,us,lo=s.f[n]; d=get(s.u,lo,lo+600+cs); nl,xl=struct.unpack('<HH',d[26:30]); r=d[30+nl+xl:30+nl+xl+cs]; r=r if m==0 else zlib.decompress(r,-15); os.makedirs(os.path.dirname(f),exist_ok=True); put(f,r)
         return f
 ZIPS={}
 def zf(z): return ZIPS.setdefault(z,None) or ZIPS.__setitem__(z,Zip(z)) or ZIPS[z]
