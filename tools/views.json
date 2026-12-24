@@ -136,13 +136,8 @@
      20
     ],
     [
-     "skid_close",
-     "const c=G.player.ch,p=c.pos;const d={x:G.s0.x-p.x,z:G.s0.z-p.z},l=Math.hypot(d.x,d.z);const q=[p.x+d.x/l*7,p.z+d.z/l*7];G.game.free={p:[q[0]+1.2,p.y+1.1,q[1]+1.2],t:[q[0]+d.x/l*1.5,p.y,q[1]+d.z/l*1.5],f:50};",
-     8
-    ],
-    [
      "skid_brake",
-     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;g.reset();c.setVel(c.fwd.x*27,0,c.fwd.z*27);G.s0=c.p1.clone();",
+     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;g.reset();c.fwd.set(1,0,0).applyQuaternion(c.q1);c.setVel(c.fwd.x*27,0,c.fwd.z*27);G.s0=c.p1.clone();",
      110,
      "G.input.k.KeyS=G.player.ch.speed>.5?1:0;"
     ],
@@ -150,6 +145,11 @@
      "skid_brake_back",
      "const c=G.player.ch,p=c.pos,f=c.fwd;G.game.free={p:[p.x+f.x*4+f.z*2,p.y+1.7,p.z+f.z*4-f.x*2],t:[p.x-f.x*9,p.y,p.z-f.z*9],f:58};",
      10
+    ],
+    [
+     "skid_close",
+     "const c=G.player.ch,p=c.pos,f=c.fwd;G.game.free={p:[p.x-f.x*5.2+f.z*1.5,p.y+1.25,p.z-f.z*5.2-f.x*1.5],t:[p.x-f.x*7.2-f.z*.7,p.y,p.z-f.z*7.2+f.x*.7],f:50};",
+     8
     ],
     [
      "skid_burnout",
@@ -338,6 +338,48 @@
      "land_market",
      "const C=G.city,go=async(x,z)=>{const n=C.nearestEdge(x,z,400,5),q=C.at(n.e,n.s,1.5);G.game.put(q.x,q.z,Math.atan2(q.dz,q.dx));G.traffic.ai.length=0;G.world.fresh=true;for(let i=0;i<260;i++){if(G.world.stream(q.x,q.z,900)>=1)break;await new Promise(r=>setTimeout(r,40))}},Y=(x,z)=>C.terrain(x,z);await go(420,1420);look([425,Y(425,1420)+5,1420],[500,26,1470],64);",
      24
+    ]
+   ]
+  ],
+  "v_menu": [
+   "q=high&t=day",
+   [
+    [
+     "menu_day",
+     "",
+     60
+    ],
+    [
+     "menu_gold",
+     "await G.stage.setTime('gold')",
+     30
+    ],
+    [
+     "menu_night",
+     "await G.stage.setTime('night')",
+     30
+    ]
+   ]
+  ],
+  "v_street": [
+   "q=high&t=day&play&at=700,-560,2",
+   [
+    [
+     "str_1",
+     "look(P(-6,-1,1.8),P(8,3,1.6),60)",
+     30
+    ],
+    [
+     "str_2",
+     "look(P(4,5.5,1.7),P(12,8.5,1.5),55)"
+    ],
+    [
+     "str_3",
+     "look(P(8,6.5,1.7),P(18,8,1.8),50)"
+    ],
+    [
+     "str_low",
+     "look(P(-9,2.6,1.1),P(10,0,2.6),62)"
     ]
    ]
   ]

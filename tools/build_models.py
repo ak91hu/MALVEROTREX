@@ -176,15 +176,15 @@ def vehicle(S):
         bw = S.get("frame", .022); trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-bw-.006, -(wins-.001))); shell = np.maximum(shell, -(wins-bw)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, S.get("fine", T)*.09, sharp=((gh+.001, wins-bw-.006), (gh+.001, .001-wins)), reach=.6); frame = ((gh, wins-bw),)
     else: ext = body; frame = ()
     for b in S.get("cut", []): body = smax(body, -g.box(*b), .03)
-    ext0 = body.copy(); regs = {}
+    ext0 = body.copy(); regs = {}; cuts = {}
     for nm, (kind, v, lim) in S.get("panels", {}).items():
-        q = poly(x, y, fillet(v)) if kind == "side" else poly(x, az, fillet(v+[(p[0], -.6) for p in (v[-1], v[0])])); q = np.maximum(q, lim(x, y, az)) if lim else q; regs[nm] = (q, kind)
+        q = poly(x, y, fillet(v)) if kind == "side" else poly(x, az, fillet(v+[(p[0], -.6) for p in (v[-1], v[0])])); gap = np.maximum(q, lim(x, y, az+.05)) if lim and kind == "side" else None; q = np.maximum(q, lim(x, y, az)) if lim else q; regs[nm] = (q, kind); cuts[nm] = q if gap is None else np.minimum(q, gap)
     rest = body; lit = [(nm, np.broadcast_to(reg(x, y, az), g.n), m, off, t) for nm, reg, m, off, t in S.get("lights", []) if m == BLACK]; seams = list(frame)
     for nm, (q, kind) in regs.items():
         p = np.maximum(body, q+.003); edge = [(body, q+.003)]; seams.append((body, q-.0025))
         for ln, lq, *_ in lit:
             if ln == nm: p = np.maximum(p, -np.maximum(lq-.0015, -(ext+.06))); edge.append((body, lq-.0015))
-        rest = np.maximum(rest, -(q-.0025))
+        rest = np.maximum(rest, -(cuts[nm]-.0025))   # cut a little deeper than the door, or a film thinner than the grid stays behind it
         for sd, zz in ((("L", z), ("R", -z)) if kind == "side" and nm.startswith("door") else (("", None),)): add(nm+sd, p if zz is None else np.maximum(p, zz), PAINT, T*S["ptris"].get(nm, .06), inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=edge)
     for nm, q, m, off, t in lit:  # (part, region, material, offset, share)
         d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, ext=ext, sharp=((ext-off, q),))
@@ -284,6 +284,7 @@ def van(): return sedan(mod=small_mod(1.02), badge=(.93, 1.24), L=5.35, W=1.98, 
     panels=dict(hood=("top", [(2.50, 0), (2.44, .55, .2), (2.30, .78, .1), (1.90, .84, .05), (1.88, 0)], lambda x, y, az: 1.03-y), doorF=("side", [(1.62, .42, .1), (1.72, 1.30, .02), (.55, 1.30), (.55, .42, .03)], lambda x, y, az: .82-az), tailgate=("top", [(-3, 0), (-3, .86, .02), (-2.60, .86, .02), (-2.60, 0)], lambda x, y, az: np.maximum(.60-y, y-2.18)), bumperF=("top", [(3, 0), (3, 1.4), (2.15, 1.4), (2.15, 0)], lambda x, y, az: y-.74), bumperR=("top", [(-3, 0), (-3, 1.4), (-2.40, 1.4), (-2.40, 0)], lambda x, y, az: y-.56)),
     lights=[("body", FP([(.60, .84, .03), (1.05, .90, .02), (1.05, 1.08, .02), (.72, 1.06, .02)], 2.0), HEAD, .004, .03), ("body", FP([(.86, 1.32, .02), (1.1, 1.32), (1.1, .84), (.86, .84, .02)], -2.4), TAIL, .004, .03), ("bumperF", FP([(-1, .44), (.62, .44, .03), (.62, .70, .03), (-1, .70)], 2.35), BLACK, -.012, .02)])
 def bus(kind="bus"):
+    ERR[0] = .003
     tram = kind == "tram"; L, W, H, h = (13.2, 1.25, 3.35, .045) if tram else (11.9, 1.25, 3.05, .042); g = Grid((-L/2-.2, .02, -W-.35), (L/2+.2, H+.75 if tram else H+.4, W+.35), h); x, y, z, az = g.x, g.y, g.z, g.az; o = []
     nose = .55 if tram else .16; side = poly(np.abs(x) if tram else x, y, fillet([(L/2, .32, .1), (L/2, 1.3, .3), (L/2-nose, H-.25, .3), (L/2-nose-.4, H, .3), (-L/2 if not tram else -1, H, .15), (-L/2 if not tram else -1, .32, .1)])); top = poly(np.abs(x) if tram else x, az, fillet([(L/2, -1), (L/2, .75, .3), (L/2-.35, W, .4), (-L/2 if not tram else -1, W, .12), (-L/2 if not tram else -1, -1)])); body = smax(smax(side, top, .15), y-H, .12)
     ax_ = (4.3, 2.5, -2.5, -4.3) if tram else (3.25, -2.75); R = .33 if tram else .48
@@ -299,7 +300,7 @@ def bus(kind="bus"):
     else: m = g.sbox((L/2+.12, 2.2, W+.12), (.08, .2, .07), .04); add("body", np.minimum(m, g.sbox((L/2+.0, 2.45, W+.03), (.14, .03, .1), .02)), BLACK, 200)
     return dict(parts=o+wheel(R, .12 if tram else .28, R*.62, 6, False, 700, 1), axles=ax_, R=R, tz=.72 if tram else 1.05, L=L, W=W*2, H=H)
 BONES = dict(torso=0, head=1, uaL=2, uaR=3, faL=4, faR=5, thL=6, thR=7, shL=8, shR=9)
-JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "skin": 0, "tris": 36000, "fine": 46000, "wtris": 2800, "edge": .25, "err": .002}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram")}
+JOBS = {"trex": lambda: vehicle({**TREX(), "err": .0013}), "trexl": lambda: vehicle({**TREX(), "skin": 0, "tris": 36000, "fine": 46000, "wtris": 2800, "edge": .25, "err": .002}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle({**van(), "err": .0018}), "bus": lambda: bus("bus"), "tram": lambda: bus("tram")}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "skin": 0, "detail": 0, "tris": 10500, "wtris": 620, "err": .003}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "skin": 0, "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028, "err": .010})
 def pack(nm, r):

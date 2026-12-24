@@ -19,13 +19,13 @@ button:focus-visible{outline:2px solid var(--w);outline-offset:3px}
 #load h1,#menu h1{font-weight:800;font-size:clamp(44px,9.5vw,132px);line-height:.82;letter-spacing:-.025em}
 #load .bar{width:min(560px,80vw);height:3px;background:#2a2c30}#load .bar i{display:block;height:100%;width:0;background:var(--a)}
 #load p{color:#a9a69e;font-size:17px;min-height:1.4em}
-#menu{z-index:5;background:linear-gradient(90deg,rgba(8,9,11,.86) 0,rgba(8,9,11,.62) 34%,rgba(8,9,11,0) 66%);overflow:auto}
+#menu{z-index:5;background:linear-gradient(90deg,rgba(8,9,11,.80) 0,rgba(8,9,11,.56) 30%,rgba(8,9,11,0) 58%);overflow:auto}
 #menu .in{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:28px clamp(20px,5vw,84px) calc(28px + var(--s));max-width:900px}
 #menu .sub{font-size:clamp(17px,1.7vw,24px);color:#d8d3c7;max-width:30em;text-wrap:balance}
 .go{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .go button{font-weight:700;font-size:clamp(26px,3.1vw,44px);line-height:1.16;padding:2px 0;text-align:left;transition:color .12s,transform .12s}
 .go button small{display:block;font-weight:400;font-size:15px;line-height:1.3;color:#b5b0a5}
-.go button:hover,.go button:focus-visible{color:var(--a);transform:translateX(8px)}
+.go button{position:relative}.go button::before{content:'';position:absolute;left:-18px;top:.24em;height:.76em;width:6px;background:var(--a);transform:scaleY(0);transition:transform .12s}.go button:hover,.go button:focus-visible{color:var(--a);outline:0}.go button:hover::before,.go button:focus-visible::before{transform:none}
 .opt{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;align-items:center;font-size:17px}
 .opt label{color:#b5b0a5}.seg{display:flex;flex-wrap:wrap;gap:4px 18px}
 .seg button{padding:4px 0;border-bottom:2px solid transparent;color:#cfcabf}.seg button[aria-pressed=true]{color:#fff;border-color:var(--a)}
