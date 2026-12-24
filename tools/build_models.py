@@ -157,6 +157,9 @@ def trex_extra(g, ext, S):
     hd = 1e3
     for a in (.10, -.78): hd = np.minimum(hd, g.sbox((a, 1.085, W+.006), (.085, .013, .018), .010))
     o.append(("body", hd, CHROME, .012)); rl = g.sbox((-.22, 1.915, .60), (.58, .013, .018), .010); rl = np.minimum(rl, np.minimum(g.sbox((.32, 1.89, .60), (.05, .03, .016), .01), g.sbox((-.76, 1.89, .60), (.05, .03, .016), .01))); o.append(("body", rl, BLACK, .016))
+    out = ext-.010; skin = np.maximum(out, -(ext+.020))   # pillar covers that follow the cab
+    for sg in (-1, 1): q = np.maximum(g.cap((1.17, 1.21, sg*.872), (.50, 1.765, sg*.692), .064), 1.215-y); o.append(("body", np.maximum(skin, q), BLACK, .03, (out, q)))
+    q = np.broadcast_to(np.maximum.reduce(np.broadcast_arrays(np.abs(x+.06)-.056, 1.25-y, y-1.812, .55-az)), g.n); o.append(("body", np.maximum(skin, q), BLACK, .03, (out, q)))
     bar = 1e3   # sport bar behind the cab
     for s in (-1, 1): bar = smin(bar, np.minimum(g.cap((-1.24, 1.25, s*.80), (-1.36, 1.80, s*.62), .042), g.cap((-1.36, 1.80, s*.62), (-2.05, 1.30, s*.80), .036)), .03)
     bar = smin(bar, g.cap((-1.36, 1.80, -.62), (-1.36, 1.80, .62), .042), .03); o.append(("body", bar, BLACK, .05)); lb = g.box((-1.31, 1.87, 0), (.03, .028, .46), .012); o.append(("body", lb, BLACK, .008)); o.append(("body", np.maximum(g.box((-1.285, 1.87, 0), (.012, .02, .44), .004), np.abs((z*11) % 1-.5)-.42+0*x), LED, .012))
