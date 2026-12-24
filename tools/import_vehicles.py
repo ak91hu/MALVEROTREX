@@ -350,7 +350,7 @@ def build(kind, cache):
         P2, N2, F2, M2, K2, O2 = (np.concatenate(x) for x in ((p, wp), (n, wn), (g, wf+len(p)), (m, wm), (k, wk), (occ, wo))); h, b = pack(lv, P2, N2, F2, M2, K2, O2, names, extra); out.append((h, b)); print(" ", lv, "verts", h["nv"], "body", len(g), "wheel", len(wf), len(b)//1024, "KB", {r[0]: r[2]//3 for r in h["parts"]}, flush=True)
     return out
 PLAN = dict(
-    trex=dict(dent=.13, lod=dict(trex=((24000, 34000), 11000, .003), trexl=((15000, 15000), 3600, .006))),
+    trex=dict(dent=.13, round=False, lod=dict(trex=((36000, 34000), 11000, .0015), trexl=((26000, 15000), 6000, .003))),
     sedan=dict(dent=.3, round=False, lod=dict(sedan=((26000, 16000), 3000, .004), sedan1=((6500, 3500), 500, .02), sedan2=(2000, 90, .03))),
     hatch=dict(dent=.17, razor=([(1, .44, "bumperF"), (-1, .80, "tailgate")], 1.0), lod=dict(hatch=((30000, 30000), 3000, .0004), hatch1=((3800, 3600), 450, .015), hatch2=(2000, 90, .03))),
     suv=dict(dent=.17, razor=([(1, .60, "bumperF"), (-1, .90, "tailgate")],), lod=dict(suv=((30000, 30000), 3000, .0004), suv1=((3800, 3600), 450, .015), suv2=(2000, 90, .03))),

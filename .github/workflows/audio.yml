@@ -1,0 +1,12 @@
+name: audio
+on: { workflow_dispatch: {}, push: { paths: ['tools/build_audio.py', '.github/workflows/audio.yml'] } }
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ffmpeg > /dev/null && pip install -q numpy scipy && python tools/build_audio.py build/audio /tmp/clips
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: audio, path: build/audio, retention-days: 5 }
