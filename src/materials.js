@@ -15,7 +15,7 @@ const mnS = (uvN, l, g) => { const t = texture(T.mn, uvN).depth(int(l)); return 
 const noise = p => texture(T.noise, p);
 // Vertex-animated shapes report the camera's motion only; see-through ones leave the motion and normal buffers alone.
 export const still = p => Fn((_, b) => { const v = vec3(p).toVar(); if (b.needsPreviousData()) positionPrevious.assign(v); return v; })();
-export const clear = m => { m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); return m; };
+export const clear = m => { if (G.q.ao) m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); else if (G.q.taa) m.mrtNode = mrt({ velocity: vec4(0) }); return m; };
 const grads = p => [dFdx(p), dFdy(p)];
 
 // Street lamps live in a coarse light grid texture so hundreds can glow at night without real lights.
@@ -47,15 +47,16 @@ function groundMat() {
   const w = select(l.equal(0), smoothstep(.52, .64, N0.r.mul(.65).add(N1.g.mul(.35))).mul(.85), select(isGreen, smoothstep(.56, .68, N0.g.mul(.6).add(N1.g.mul(.4))), float(0)));
   let alb = lite ? c0.rgb : mix(c0.rgb, c1.rgb, w); const nn = lite ? n0.rgb : mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
   alb = alb.mul(macro.mul(.55).add(1));
+  alb = select(l.equal(1), mix(mcS(u0, 2).level(7).rgb, alb, .42).mul(vec3(.78, .755, .715)).mul(N1.a.sub(.5).mul(.30).add(1)), alb);
   alb = select(isRoad, alb.mul(.82), select(isGreen, alb.mul(vec3(.58, .80, .48)), alb));
   // oil-darkened lanes and tar-sealed joints
   const tar = smoothstep(.012, .004, abs(N1.b.sub(.5))).mul(smoothstep(.52, .66, N0.a)).mul(select(l.equal(0), float(.26), float(0))); alb = alb.mul(float(1).sub(tar));
   // resurfaced stretches with a sealed edge, drain covers, drips
   const pf = N0.g.mul(.62).add(N1.a.mul(.38)), pw = fwidth(pf).max(.0006), resurf = smoothstep(pw.negate(), pw, pf.sub(.545)).mul(select(l.equal(0), float(1), float(0))), seam = smoothstep(pw.mul(1.5).add(.0022), pw.mul(.5), abs(pf.sub(.545))).mul(select(l.equal(0), clamp(float(.0035).div(pw), 0, 1), float(0)));
-  alb = mix(alb, alb.mul(vec3(.62, .63, .66)), resurf).mul(float(1).sub(seam.mul(.62)));
+  alb = mix(alb, alb.mul(vec3(.78, .785, .80)), resurf).mul(float(1).sub(seam.mul(.62)));
   const cq = xz.div(19), ci = floor(cq), ch = h21(ci), cp = fract(cq).sub(.5).mul(19).sub(vec2(ch.sub(.5), h21(ci.add(7.3)).sub(.5)).mul(13)), cr = length(cp), cw = fwidth(cr).max(.001), lid = smoothstep(cw, cw.negate(), cr.sub(.34)).mul(select(isRoad.and(ch.lessThan(.62)), float(1), float(0))), rim = smoothstep(cw.add(.018), cw.mul(.3), abs(cr.sub(.325))).mul(lid), stud = sin(cp.x.mul(78)).mul(sin(cp.y.mul(78))).mul(clamp(float(.012).div(cw), 0, 1));
   alb = mix(alb, vec3(.085, .080, .074).mul(stud.mul(.45).add(1)).mul(float(1).sub(rim.mul(.8))), lid); alb = alb.mul(float(1).sub(smoothstep(.95, .3, cr).mul(float(1).sub(lid)).mul(select(isRoad.and(ch.lessThan(.62)), float(.22), float(0)))));
-  const drip = smoothstep(.70, .80, noise(xz.mul(.31)).g).mul(select(isRoad.or(l.equal(1)), float(.38), float(0))); alb = alb.mul(float(1).sub(drip));
+  const drip = smoothstep(.66, .80, noise(xz.mul(.83)).b.mul(.6).add(noise(xz.mul(.19)).r.mul(.4))).mul(select(isRoad, float(.20), select(l.equal(1), float(.10), float(0)))); alb = alb.mul(float(1).sub(drip));
   const wear = smoothstep(.30, .62, noise(xz.mul(.61)).a.mul(.55).add(N1.a.mul(.45))), paint = select(l.equal(5), wear.mul(.72).add(.22), float(0)); alb = mix(alb, vec3(.74, .74, .70), paint);
   alb = select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.72, .70, .68)), select(l.equal(4), alb.mul(vec3(1.02, .99, .93)), alb))));
   const rough = select(l.equal(6), float(.28), clamp(nn.b.mul(1.02).sub(U.wet.mul(select(isRoad, float(.42), float(.2))).mul(smoothstep(.35, .7, N0.r))).sub(drip.mul(.5)).sub(lid.mul(.35)), .08, 1));

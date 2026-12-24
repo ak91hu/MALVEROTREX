@@ -120,6 +120,111 @@
      "look(P(-22,-6,15),P(20,2,4),58)"
     ]
    ]
+  ],
+  "v_skid": [
+   "q=high&t=day&play&at=860,-590",
+   [
+    [
+     "skid_drift",
+     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;g.reset();await 0;c.setVel(c.fwd.x*21,0,c.fwd.z*21);G.s0=c.p1.clone();G.f0=c.fwd.clone();",
+     80,
+     "G.input.k.KeyW=i<12?1:0;G.input.k.Space=i>14?1:0;G.input.k.KeyD=i>10&&i<60?1:0;"
+    ],
+    [
+     "skid_drift_back",
+     "const c=G.player.ch,p=c.pos;const d={x:G.s0.x-p.x,z:G.s0.z-p.z},l=Math.hypot(d.x,d.z);G.game.free={p:[p.x-d.x/l*3-d.z/l*2,p.y+2.2,p.z-d.z/l*3+d.x/l*2],t:[p.x+d.x/l*9,p.y,p.z+d.z/l*9],f:58};G.input.k.Space=1;",
+     20
+    ],
+    [
+     "skid_close",
+     "const c=G.player.ch,p=c.pos;const d={x:G.s0.x-p.x,z:G.s0.z-p.z},l=Math.hypot(d.x,d.z);const q=[p.x+d.x/l*7,p.z+d.z/l*7];G.game.free={p:[q[0]+1.2,p.y+1.1,q[1]+1.2],t:[q[0]+d.x/l*1.5,p.y,q[1]+d.z/l*1.5],f:50};",
+     8
+    ],
+    [
+     "skid_brake",
+     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;g.reset();c.setVel(c.fwd.x*27,0,c.fwd.z*27);G.s0=c.p1.clone();",
+     110,
+     "G.input.k.KeyS=G.player.ch.speed>.5?1:0;"
+    ],
+    [
+     "skid_brake_back",
+     "const c=G.player.ch,p=c.pos,f=c.fwd;G.game.free={p:[p.x+f.x*4+f.z*2,p.y+1.7,p.z+f.z*4-f.x*2],t:[p.x-f.x*9,p.y,p.z-f.z*9],f:58};",
+     10
+    ],
+    [
+     "skid_burnout",
+     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;g.reset();c.setVel(0,0,0);G.game.boost=1;",
+     70,
+     "G.input.k.KeyW=1;G.input.k.ShiftLeft=1;"
+    ],
+    [
+     "skid_burnout_back",
+     "const c=G.player.ch,p=c.pos,f=c.fwd;G.game.free={p:[p.x-f.x*6+f.z*3,p.y+1.6,p.z-f.z*6-f.x*3],t:[p.x-f.x*16,p.y,p.z-f.z*16],f:58};for(const k in G.input.k)G.input.k[k]=0;",
+     6
+    ]
+   ]
+  ],
+  "v_break": [
+   "q=high&t=day&play&at=600,-396,0.75",
+   [
+    [
+     "break_1",
+     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;$Wconst x=best.mx+w.nx*17,z=best.mz+w.nz*17;g.put(x,z,Math.atan2(-w.nz,-w.nx));g.repair();c.setVel(-w.nx*22,0,-w.nz*22);G.tw=w;g.free={p:at(9,8,3.0),t:at(0,0,2.6),f:58};",
+     32,
+     "G.input.k.KeyW=1;"
+    ],
+    [
+     "break_2",
+     "",
+     8,
+     "G.input.k.KeyW=0;G.input.k.Space=1;"
+    ],
+    [
+     "break_3",
+     "",
+     12
+    ],
+    [
+     "break_4",
+     "",
+     24
+    ],
+    [
+     "break_5",
+     "",
+     70
+    ],
+    [
+     "break_near",
+     "$Wconst t=G.tw;G.game.free={p:at(5,3.4,1.7),t:at(0,-.4,2.2),f:56};",
+     6
+    ],
+    [
+     "fall_1",
+     "G.game.free=null;$WG.game.free={p:at(26,17,5),t:at(0,0,7),f:62};G.world.collapse(G.city.B[G.tw.b],null);",
+     30
+    ],
+    [
+     "fall_2",
+     "",
+     35
+    ],
+    [
+     "fall_3",
+     "",
+     50
+    ],
+    [
+     "fall_4",
+     "",
+     90
+    ],
+    [
+     "fall_5",
+     "",
+     240
+    ]
+   ]
   ]
  }
 }

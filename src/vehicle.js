@@ -12,7 +12,7 @@ export function initSpecs(M) { for (const k in SPEC) { const h = M[k], s = SPEC[
 const qv = new THREE.Quaternion(), f = V3(), u = V3(), r = V3(), m = V3(), a = V3(), b = V3(), cw = V3(), pv = V3(), imp = { x: 0, y: 0, z: 0 }, pt = { x: 0, y: 0, z: 0 };
 export class Chassis {
   constructor(kind, o) {
-    this.kind = kind; this.S = SPEC[kind]; this.phys = G.phys; this.owner = o.owner; this.body = G.phys.carBody(o, this.S); this.wheels = []; for (const ax of this.S.axles) for (const s of [-1, 1]) this.wheels.push({ x: ax, z: s * this.S.tz, off: 0, spin: 0, w: 0, slip: 0, load: 0, g: true, surf: 0, cx: 0, cy: 0, cz: 0, flat: 0, steer: ax === this.S.axles[0] });
+    this.kind = kind; this.S = SPEC[kind]; this.phys = G.phys; this.owner = o.owner; this.body = G.phys.carBody(o, this.S); this.wheels = []; for (const ax of this.S.axles) for (const s of [-1, 1]) this.wheels.push({ x: ax, z: s * this.S.tz, off: 0, spin: 0, w: 0, slip: 0, heat: 0, mark: 0, hx: 1, hz: 0, load: 0, g: true, surf: 0, cx: 0, cy: 0, cz: 0, flat: 0, steer: ax === this.S.axles[0] });
     this.steer = 0; this.p0 = V3(o.x, o.y, o.z); this.p1 = this.p0.clone(); this.q0 = new THREE.Quaternion().copy(yaw(-o.a)); this.q1 = this.q0.clone(); this.pos = this.p0.clone(); this.quat = this.q0.clone(); this.speed = 0; this.vel = V3(o.vx || 0, 0, o.vz || 0); this.fwd = V3(1, 0, 0); this.up = V3(0, 1, 0); this.air = 0; this.wet = 0; this.slip = 0; this.ground = 0; this.yawRate = 0; this.contacts = 0;
   }
   sync() { const p = this.body.translation(), q = this.body.rotation(); this.p0.copy(this.p1); this.q0.copy(this.q1); this.p1.copy(p); this.q1.copy(q); }
@@ -24,16 +24,19 @@ export class Chassis {
     let g = 0, slip = 0; const boost = inp.boost ? 1.45 : 1, thr = inp.throttle, drv = thr ? Math.min((S.force || S.mass * 5) * boost, (S.power || S.mass * 75) * boost / Math.max(av, 5)) * thr / n : 0;
     for (const W of this.wheels) {
       m.set(W.x, S.R + .35, W.z).applyQuaternion(qv).add(p); const q = G.city.ground(m.x, m.z, m.y), d = (m.y - q.h) / Math.max(u.y, .25), x = S.s0 + S.R + .35 - d; W.surf = q.s; const steer = W.steer ? this.steer : 0;
-      if (x <= 0 || u.y < .15) { W.g = false; W.load = 0; W.off = damp(W.off, -Math.min(.16, S.s0 + .04), 12, DT); W.w = thr ? damp(W.w, Math.sign(thr) * 70, 2, DT) : W.w * .985; W.spin += W.w * DT; continue; }
+      if (x <= 0 || u.y < .15) { W.g = false; W.load = W.mark = W.slip = 0; W.heat *= 1 - DT; W.off = damp(W.off, -Math.min(.16, S.s0 + .04), 12, DT); W.w = thr ? damp(W.w, Math.sign(thr) * 70, 2, DT) : W.w * .985; W.spin += W.w * DT; continue; }
       g++; W.g = true; W.off = clamp(x - S.s0, -.16, .17); a.copy(m).addScaledVector(u, -d); W.cx = a.x; W.cy = a.y; W.cz = a.z; b.copy(a).sub(cw); pv.set(v.x + w.y * b.z - w.z * b.y, v.y + w.z * b.x - w.x * b.z, v.z + w.x * b.y - w.y * b.x);
       const vn = pv.dot(u); let F = S.k * x - S.c * vn * (vn > 0 ? 1.25 : 1); if (x - S.s0 > .15) F += S.k * 5 * (x - S.s0 - .15); F = clamp(F, 0, S.mass * 9.81 * 1.9); W.load = F;
       const cs = Math.cos(steer), sn = Math.sin(steer), fx = f.x * cs + r.x * sn, fy = f.y * cs + r.y * sn, fz = f.z * cs + r.z * sn, rx = r.x * cs - f.x * sn, ry = r.y * cs - f.y * sn, rz = r.z * cs - f.z * sn, vl = pv.x * fx + pv.y * fy + pv.z * fz, vs = pv.x * rx + pv.y * ry + pv.z * rz;
       const rear = !W.steer, mu = S.grip * (W.surf === 2 ? .72 : W.surf === 4 ? .3 : 1) * (rear && inp.hand ? .46 : 1) * (1 - W.flat * .35) * (inp.lock ? .8 : 1), mx = mu * F, me = S.mass / n;
       let Fs = -vs * me * (rear ? .92 : .84) / DT * .55, Fl = Math.abs(vf) < top || thr * vf < 0 ? drv : 0; const br = inp.brake || (rear && inp.hand ? 1 : 0) || (inp.lock ? 1 : 0); if (br) Fl -= clamp(vl * me / DT * .7, -mx * .96 * br, mx * .96 * br); else if (!thr) Fl -= clamp(vl * me / DT * .4, -me * .9, me * .9); Fl -= vl * (W.surf === 2 ? me * .10 : me * .012);
-      const tot = Math.hypot(Fs, Fl); W.slip = 0; if (tot > mx) { const over = tot / mx, k = (over > 1.25 ? .90 : 1) / over; Fs *= k; Fl *= k; W.slip = clamp((over - 1.05) * .9, 0, 1) * clamp(Math.hypot(vs, thr && rear ? 5 : vl * br) / 4, 0, 1); slip = Math.max(slip, W.slip); }
+      const tot = Math.hypot(Fs, Fl), roll = vl / S.R, held = (rear && inp.hand) || inp.lock, was = Math.abs(Fl); if (tot > mx) { const over = tot / mx, k = (over > 1.25 ? .90 : 1) / over; Fs *= k; Fl *= k; }
+      // wheel speed: a pulled handbrake locks it, too much torque spins it up, the anti-lock pump lets it slip a little under full braking
+      if (held) W.w = damp(W.w, 0, 24, DT); else if (thr && !br && was > Math.abs(Fl) + 1) W.w = clamp(W.w + Math.sign(thr) * (was - Math.abs(Fl)) * S.R / (S.mass * .0011) * DT, roll - 42, roll + 42); else W.w = damp(W.w, br ? roll * (1 - (.17 + .09 * Math.sin((W.ph = (W.ph || 0) + DT * 58))) * br * clamp(br * 1.6 - .5, 0, 1)) : roll, 26, DT);
+      const sl = W.w * S.R - vl, la = Math.max(0, Math.abs(vs) - .075 * Math.abs(vl)), slide = Math.hypot(sl, la), ld = clamp(F / (S.mass * 9.81 / n), 0, 2); W.heat = clamp(W.heat + (slide * ld * .32 - W.heat * 1.3) * DT, 0, 1); W.mark = clamp(slide / Math.max(Math.hypot(vl, vs), 1.3) * ld * 1.2 - .06, 0, 1) * (.3 + .7 * W.heat); W.hx = fx; W.hz = fz; W.slip = tot > mx || held ? clamp((slide - .8) / 6, 0, 1) : 0; slip = Math.max(slip, W.slip);
       imp.x = (u.x * F) * DT; imp.y = (u.y * F) * DT; imp.z = (u.z * F) * DT; B.applyImpulseAtPoint(imp, a, true);
       imp.x = (rx * Fs + fx * Fl) * DT; imp.y = (ry * Fs + fy * Fl) * DT; imp.z = (rz * Fs + fz * Fl) * DT; a.addScaledVector(u, S.com * .62); B.applyImpulseAtPoint(imp, a, true);
-      W.w = br && rear && inp.hand ? 0 : vl / S.R + (thr ? Math.sign(thr) * W.slip * 16 : 0); W.spin += W.w * DT;
+      W.spin += W.w * DT;
     }
     const sp = Math.hypot(v.x, v.y, v.z), D = (S.drag || .9) * sp; imp.x = -v.x * D * DT; imp.y = g > n / 2 ? -sp * sp * .55 * DT * (S.mass / 2600) : 0; imp.z = -v.z * D * DT; B.applyImpulse(imp, true);
     if (g > 1 && inp.assist) { const want = clamp(vf * Math.tan(this.steer) / (S.axles[0] - S.axles.at(-1)), -1.9, 1.9) * -1, e = clamp(want - w.y, -1.2, 1.2); imp.x = 0; imp.y = e * S.mass * (inp.hand ? .4 : 2.1) * DT * clamp(av / 5, 0, 1); imp.z = 0; B.applyTorqueImpulse(imp, true); }
