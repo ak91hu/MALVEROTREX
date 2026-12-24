@@ -112,6 +112,16 @@ def brows(skin,ref,V): # paint the eyebrows into the skin picture
         if abs(d)<1e-9: continue
         l1=((X-q[0,0])*(q[2]-q[0])[1]-(q[2]-q[0])[0]*(Y-q[0,1]))/d; l2=((q[1]-q[0])[0]*(Y-q[0,1])-(X-q[0,0])*(q[1]-q[0])[1])/d; ok=(l1>=0)&(l2>=0)&(l1+l2<=1); U=u[0]+(u[1]-u[0])*l1[...,None]+(u[2]-u[0])*l2[...,None]; sx=np.clip((U[...,0]*src.shape[1]).astype(int),0,src.shape[1]-1); sy=np.clip(((1-U[...,1])*src.shape[0]).astype(int),0,src.shape[0]-1); c=src[sy,sx]; al=(c[...,3:]/255*ok[...,None])*.85; ys,xs=np.clip(Y.astype(int),0,H-1),np.clip(X.astype(int),0,S[0]-1); a[ys,xs]=a[ys,xs]*(1-al)+c[...,:3]*al
     return Image.fromarray(a.clip(0,255).astype(np.uint8))
+def roots(skin,V,H,top): # hair fades into the skin: stubble and shade painted where the hair meets the head (decimetres)
+    P,T,F,_,_,m=H; a=np.asarray(m).astype(float); rs=np.random.RandomState(4); fv=P[F[:,:,0]]; ft=T[F[:,:,1]]; ar=np.linalg.norm(np.cross(fv[:,1]-fv[:,0],fv[:,2]-fv[:,0]),axis=1); k=rs.choice(len(F),160000,p=ar/ar.sum()); u,v=rs.rand(2,len(k),1); q=u+v>1; u,v=np.where(q,1-u,u),np.where(q,1-v,v); mix=lambda z:z[k,0]*(1-u-v)+z[k,1]*u+z[k,2]*v; X=mix(fv); t=mix(ft)%1; c=a[((1-t[:,1])*a.shape[0]).astype(int).clip(0,a.shape[0]-1),(t[:,0]*a.shape[1]).astype(int).clip(0,a.shape[1]-1)]; o=c[:,3]>115; X=X[o]; col=np.median(c[o][:,:3],0)
+    S=np.asarray(skin).astype(float).copy(); h,w=S.shape[:2]; xs=[];ys=[];ps=[]
+    G=BF[(V[BF[:,:,0]][:,:,1]>top).all(1)]
+    for f in np.concatenate([G[:,[0,1,2]],G[:,[0,2,3]]]) if G.shape[1]==4 else G:
+        q=BT[f[:,1]]*[w,-h]+[0,h]; x0,y0=np.floor(q.min(0)).astype(int); x1,y1=np.ceil(q.max(0)).astype(int); d=(q[1]-q[0])[0]*(q[2]-q[0])[1]-(q[2]-q[0])[0]*(q[1]-q[0])[1]
+        if x1-x0>w/6 or abs(d)<1e-9: continue
+        x,y=np.meshgrid(np.arange(x0,x1),np.arange(y0,y1)); l1=((x+.5-q[0,0])*(q[2]-q[0])[1]-(q[2]-q[0])[0]*(y+.5-q[0,1]))/d; l2=((q[1]-q[0])[0]*(y+.5-q[0,1])-(x+.5-q[0,0])*(q[1]-q[0])[1])/d; k=(l1>=-.12)&(l2>=-.12)&(l1+l2<=1.12)&(x>=0)&(x<w)&(y>=0)&(y<h); p=V[f[:,0]]; l1=l1[k][:,None]; l2=l2[k][:,None]; xs.append(x[k]);ys.append(y[k]);ps.append(p[0]*(1-l1-l2)+p[1]*l1+p[2]*l2)
+    x=np.concatenate(xs);y=np.concatenate(ys); d=cKDTree(X).query(np.concatenate(ps),distance_upper_bound=.6)[0]; n=np.asarray(Image.fromarray((rs.rand(h,w)*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8))).astype(float)[y,x]/255; k=(np.exp(-(d/.13)**2)*(.35+1.2*n)).clip(0,.92)[:,None]; S[y,x]=S[y,x]*(1-.22*np.exp(-d/.25))[:,None]*(1-k)+col*.8*k
+    return Image.fromarray(S.clip(0,255).astype(np.uint8))
 def tint(m,f): # f: colour change on a float picture 0..1
     a=np.asarray(m).astype(float)/255; b=np.broadcast_to(f(a[...,:3]),a.shape[:2]+(3,)); r=np.concatenate([b.clip(0,1),a[...,3:]],2) if a.shape[2]==4 else b.clip(0,1); return Image.fromarray((r*255).astype(np.uint8),m.mode)
 lum=lambda a:(a*[.3,.59,.11]).sum(-1,keepdims=True)
@@ -231,7 +241,7 @@ def make(c):
         if ao and kind==CLOTH: a=np.asarray(img(ao,'L').resize(m.size)).astype(float)[...,None]/255; m=Image.fromarray((np.asarray(m)*(.35+.65*a)).clip(0,255).astype(np.uint8))
         M.append((P,T,F,W,kind,m)); return cu
     for ref,fn in c['cloth']: cut|=set(add(ref,CLOTH,'clothes',fn) if ref[:5]!='dress' else add(ref,CLOTH,'clothes',fn)[:0])
-    cut|=set(add(c['shoe'][0],SHOE,'clothes',c['shoe'][1])); add(c['hair'][0],HAIR,'hair',c['hair'][1])
+    cut|=set(add(c['shoe'][0],SHOE,'clothes',c['shoe'][1])); add(c['hair'][0],HAIR,'hair',c['hair'][1]); skin=roots(skin,V,M[-1],V[SK['joints'][SK['bones']['head']['head']]].mean(0)[1]-.4)
     if 'hat' in c: add(c['hat'][0],HAT,'clothes',c['hat'][1]); p,t,f,w,k,m=M[-2]; H=M[-1]; p,h=under(p,f[:,:,0],H[0],H[2][:,:,0],.6,.25); M[-2]=(p,t,f[~h],w,k,m)
     add('eyelashes01',LASH,'eyelashes',None); t=open(core('eyes/high-poly/high-poly.mhclo'),encoding='utf8').read(); _,T,F=loadobj(core('eyes/high-poly/high-poly.obj')); P,W,*_=fit(t,V); F=F[~((T[F[:,:,1]][:,:,0]>.87)&(T[F[:,:,1]][:,:,1]<.13)).all(1)]; W[:,NB:]=0; M.append((P,T,F,W,EYE,tint(img(core('eyes/materials/brown_eye.png')),iris(c.get('eye',[.36,.22,.13])))))
     if True: # a phone in the right hand, folded away until it is used
@@ -276,14 +286,19 @@ def make(c):
     F=np.concatenate(F2); fk=K[F[:,0]]; o=np.round(P/2e-5).astype(np.int64); _,wi=np.unique(np.concatenate([o,K[:,None]],1),axis=0,return_inverse=True); wi=wi.reshape(-1); fn=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); N=np.zeros((wi.max()+1,3))
     for k in range(3): np.add.at(N,wi[F[:,k]],fn)
     N=N[wi]; N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
-    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.45+d/np.linalg.norm(d,axis=1,keepdims=True)*.55; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8
+    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.65+d/np.linalg.norm(d,axis=1,keepdims=True)*.35; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8; E=np.zeros((len(P),4)); E[:,:2]=W[:,NB:]*[1e3/127,1e3/127]
+    va=np.zeros(len(P)); fa=np.linalg.norm(fn,axis=1); [np.add.at(va,F[:,k],fa) for k in range(3)]; q=cKDTree(P).query_pairs(.035,output_type='ndarray'); B=N*va[:,None]; Sn=B.copy(); w_=va.copy()
+    for a,b in ((0,1),(1,0)):
+        w_+=np.bincount(q[:,a],va[q[:,b]],len(P)); Sn+=np.stack([np.bincount(q[:,a],B[q[:,b],k],len(P)) for k in range(3)],1)
+    Sn=Sn/np.maximum(w_,1e-12)[:,None]+N*.35; Sn=np.stack([Sn[:,2],Sn[:,1],-Sn[:,0]],1); Sn/=np.maximum(abs(Sn).sum(1,keepdims=True),1e-9); g=lambda v:np.where(v>=0,1,-1); E[:,2:]=np.where(Sn[:,2:]<0,(1-abs(Sn[:,[1,0]]))*g(Sn[:,:2]),Sn[:,:2]) # the way the body faces around each point, for its own shadow
+    e=np.sort(np.concatenate([wi[F[:,[0,1]]],wi[F[:,[1,2]]],wi[F[:,[2,0]]]])[np.tile(fk==HAIR,3)],1); ue,ct=np.unique(e,axis=0,return_counts=True); bd=np.zeros(wi.max()+1,bool); bd[ue[ct==1].ravel()]=True; ed=np.ones(len(P)); ed[hr]=(cKDTree(P[bd[wi]&hr]).query(P[hr])[0]/.022).clip(0,1) if (bd[wi]&hr).any() else 1; E[hr,0]=ed[hr] if np.median(ed[hr])>.5 else 1 # caps of hair fray towards their rim
     J=np.array([(V0[SK['joints'][SK['bones'][b]['head']]].mean(0)-[0,lo,0])*.1 for b in KEEP]); top=P[:,1].max(); print(c['n'],'tris',len(F),'by kind',np.bincount(fk,minlength=8).tolist(),'height %.2f'%top,'head %.3f'%((top-J[4][1]+.02)/top),'hand z %.2f'%P[:,0].max(),'atlas scale %.0f'%lo_,flush=True)
-    return dict(n=c['n'],skirt=int('skirt' in c),P=P,N=N,UV=nuv,W=W[:,:NB],E=W[:,NB:]*.1,K=K,AO=AO,F=F,J=J,A=Image.fromarray(A,'RGBA'))
+    return dict(n=c['n'],skirt=int('skirt' in c),P=P,N=N,UV=nuv,W=W[:,:NB],E=E,K=K,AO=AO,F=F,J=J,A=Image.fromarray(A,'RGBA'))
 def person(i): return make(CAST[i])
 if __name__=='__main__':
     out=os.path.join(CACHE,'out'); os.makedirs(out,exist_ok=True); H=[]; B=[]; cast=[c for c in CAST if not ONLY or c['n'] in ONLY]
     for r in Pool(min(3,len(cast))).imap(person,[CAST.index(c) for c in cast]):
-        c=r; r['A'].save(os.path.join(out,c['n']+'.png')); w4=np.argsort(-r['W'],1)[:,:4]; wv=np.take_along_axis(r['W'],w4,1); wv/=wv.sum(1,keepdims=True); q=np.floor(wv*255).astype(int); q[:,0]+=255-q.sum(1); H.append(dict(n=c['n'],skirt=c['skirt'],nv=len(r['P']),nf=len(r['F']),J=np.round(r['J'],4).tolist())); B+=[r['P'].astype('<f4').tobytes(),r['N'].astype('<f4').tobytes(),r['UV'].astype('<f4').tobytes(),w4.astype(np.uint8).tobytes(),q.astype(np.uint8).tobytes(),r['K'].astype(np.uint8).tobytes(),(r['AO']*255).clip(0,255).astype(np.uint8).tobytes(),np.round(r['E']*1e4).clip(-127,127).astype(np.int8).tobytes(),r['F'].astype('<u4').tobytes()]
+        c=r; r['A'].save(os.path.join(out,c['n']+'.png')); w4=np.argsort(-r['W'],1)[:,:4]; wv=np.take_along_axis(r['W'],w4,1); wv/=wv.sum(1,keepdims=True); q=np.floor(wv*255).astype(int); q[:,0]+=255-q.sum(1); H.append(dict(n=c['n'],skirt=c['skirt'],nv=len(r['P']),nf=len(r['F']),J=np.round(r['J'],4).tolist())); B+=[r['P'].astype('<f4').tobytes(),r['N'].astype('<f4').tobytes(),r['UV'].astype('<f4').tobytes(),w4.astype(np.uint8).tobytes(),q.astype(np.uint8).tobytes(),r['K'].astype(np.uint8).tobytes(),(r['AO']*255).clip(0,255).astype(np.uint8).tobytes(),np.round(r['E']*127).clip(-127,127).astype(np.int8).tobytes(),r['F'].astype('<u4').tobytes()]
     
     for i,c in enumerate(cast): Image.open(os.path.join(out,c['n']+'.png')).save(os.path.join('assets' if not ONLY else out,f'people{i}.webp'),quality=84,method=6,exact=True)
     open(os.path.join(out,'raw.json'),'w').write(json.dumps(dict(people=H,par=PAR,bones=KEEP))); open(os.path.join(out,'raw.bin'),'wb').write(b''.join(B)); print('raw',sum(map(len,B))>>10,'KB')
