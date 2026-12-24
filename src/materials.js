@@ -16,6 +16,7 @@ const noise = p => texture(T.noise, p);
 // Vertex-animated shapes report the camera's motion only; see-through ones leave the motion and normal buffers alone.
 export const still = p => Fn((_, b) => { const v = vec3(p).toVar(); if (b.needsPreviousData()) positionPrevious.assign(v); return v; })();
 export const clear = m => { if (G.q.ao) m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); else if (G.q.taa) m.mrtNode = mrt({ velocity: vec4(0) }); return m; };
+const fixed = m => { if (G.q.up < 1) m.mrtNode = mrt({ velocity: vec4(9, 9, 0, 1) }); return m; }; // never moves: the resolve pass works out its motion from the camera
 const grads = p => [dFdx(p), dFdy(p)];
 
 // Street lamps live in a coarse light grid texture so hundreds can glow at night without real lights.
@@ -142,7 +143,7 @@ Loop({ start: int(0), end: int(S), type: 'int', condition: '<' }, ({ i }) => { c
         room.assign(select(isC, vec3(.62), select(isF, vec3(.16, .10, .06), select(shop, mix(vec3(.10, .07, .05), vec3(.55, .36, .20), shelf), paper))).mul(exp(tz.mul(-.42)))); room.assign(mix(room, vec3(.10, .07, .05).add(noise(vec2(hx, hy).mul(.4)).rgb.mul(.3)), pic.mul(.8).mul(select(shop, float(0), float(1)))));
         const own_ = a.rgb.dot(vec3(.333)); cloth.assign(smoothstep(.10, .17, own_).mul(select(shop, float(.85), select(seed.lessThan(.38), float(0), float(1))))); const blind = step(.72, h11(seed.mul(19.3))).mul(step(mix(float(.35), float(.8), h11(seed.mul(5.3))), uvc.y)).mul(select(shop.or(row.lessThan(.5)), float(0), float(1))); cloth.assign(max(cloth, blind)); room.assign(mix(room.mul(.62), mix(a.rgb.mul(.8), vec3(.50, .47, .40).mul(fract(uvc.y.mul(46)).mul(.45).add(.6)), blind), cloth));
       }).Else(() => { room.assign(a.rgb.mul(.45)); });
-      em.assign(room.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(1.9).add(.32)), warm.mul(lit.mul(seed.mul(1.6).add(.5)).mul(row.greaterThan(.5).select(1, .25))))));
+      em.assign(room.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(1.9).add(.32)), select(M.equal(25), vec3(1, .95, .86).mul(U.night.mul(.7).add(.95)), warm.mul(lit.mul(seed.mul(1.6).add(.5)).mul(row.greaterThan(.5).select(1, .25)))))));
       alb.assign(mix(alb, room.mul(.75), glass)); rgh.assign(mix(clamp(pn.b.mul(.3).add(.66), 0, 1), .035, glass)); met.assign(0); pane.assign(glass);
       nT.assign(vec3(n.r.mul(2).sub(1).mul(1.25).add(pn.r.sub(.5).mul(.55).mul(float(1).sub(glass))), n.g.mul(2).sub(1).mul(1.25).add(pn.g.sub(.5).mul(.55).mul(float(1).sub(glass))), 1)); const half = floor(uvc.x.mul(2)); nT.xy.assign(mix(nT.xy, vec2(h11(idx.add(half.mul(.37))).sub(.5).mul(.016), h11(idx.mul(1.3).add(half)).sub(.5).mul(.012)), glass)); // each sash hangs a hair out of true
       If(M.equal(14).and(wide.not()), () => { // bare fire walls: plaster coming away from brick, no repeat
@@ -259,8 +260,8 @@ export const signalPhase = (t, k = 0) => { const c = (t / 26 + k) % 1; return c 
 function leafMat(shadowOnly) { // leaf clusters on cards, lit through
   const m = std({ side: THREE.DoubleSide }), uvn = attribute('uv', 'vec2'), pl = positionLocal, a = texture(T.leafa, uvn), c = texture(T.leafc, uvn), sway = sin(U.t.mul(1.7).add(pl.x.mul(.4)).add(pl.z.mul(.5))).mul(.05).add(sin(U.t.mul(4.1).add(pl.y.mul(2))).mul(.016)).mul(U.wind);
   m.positionNode = still(vec3(pl.x.add(sway.mul(attribute('aK', 'float'))), pl.y, pl.z.add(sway.mul(.7).mul(attribute('aK', 'float'))))); m.maskNode = a.r.greaterThan(.38); m.maskShadowNode = a.r.greaterThan(.38);
-  const hue = noise(pl.xz.toVarying().mul(.013)), N = normalize(normalLocal.toVarying()), alb = c.rgb.mul(mix(vec3(.60, .70, .44), vec3(.88, .82, .50), hue.r)).mul(attribute('aO', 'float').toVarying().mul(.55).add(.45)), n2 = normalize(N.add(vec3(a.g.sub(.5), a.b.sub(.5), 0).mul(.9)));
-  m.colorNode = alb; m.roughnessNode = float(.86); m.normalNode = transformNormalToView(n2); const V = normalize(cameraPosition.sub(positionWorld)), tr = pow(max(dot(V.negate(), U.sun), 0), 3).mul(.55).add(.22); m.emissiveNode = alb.mul(U.sunCol).mul(tr).mul(attribute('aO', 'float').toVarying().sub(.12).max(.06)).mul(.6).add(spill(alb, positionWorld, n2)); m.aoNode = attribute('aO', 'float').toVarying().mul(.75).add(.15).mul(canyon(positionWorld, 2)); return m;
+  const hue = noise(pl.xz.toVarying().mul(.013)), N = normalize(normalLocal.toVarying()), alb = c.rgb.mul(mix(vec3(.50, .54, .42), vec3(.76, .69, .50), hue.r)).mul(attribute('aO', 'float').toVarying().mul(.55).add(.45)), n2 = normalize(N.add(vec3(a.g.sub(.5), a.b.sub(.5), 0).mul(.9)));
+  m.colorNode = alb; m.roughnessNode = float(.86); m.normalNode = transformNormalToView(n2); const V = normalize(cameraPosition.sub(positionWorld)), tr = pow(max(dot(V.negate(), U.sun), 0), 3).mul(.50).add(.15); m.emissiveNode = alb.mul(U.sunCol).mul(tr).mul(attribute('aO', 'float').toVarying().sub(.12).max(.06)).mul(.6).add(spill(alb, positionWorld, n2)); m.aoNode = attribute('aO', 'float').toVarying().mul(.75).add(.15).mul(canyon(positionWorld, 2)); return m;
 }
 function barkMat() { const m = std(), p = positionGeometry.toVarying(), uvb = vec2(attribute('uv', 'vec2')).toVarying(), c = mcS(uvb, 10), n = mnS(uvb, 10); m.colorNode = c.rgb.mul(1.05); m.roughnessNode = n.b; const t = n.rg.mul(2).sub(1); m.normalNode = normalize(normalView.add(vec3(t.mul(.6), 0))); m.emissiveNode = spill(c.rgb, positionWorld, normalWorldGeometry); return m; }
 function chunkMat() { const m = std({ flatShading: false }), p = positionGeometry.toVarying(), c = mcS(p.xy.add(p.z).mul(.7), 6), g = noise(p.xz.add(p.y).mul(.7)), alb = mix(c.rgb, vec3(instanceColor), smoothstep(.35, .55, g.b)).mul(g.r.mul(.5).add(.7)); m.colorNode = own(alb); m.roughnessNode = float(.95); m.emissiveNode = spill(alb, positionWorld, normalWorldGeometry); return m; }
@@ -290,12 +291,12 @@ function waterMat() {
 export const decodeSky = c => exp(c.rgb.mul(Math.log(193))).sub(1).div(8); // log2(1+8L)/log2(193)
 export function skyMat(tex, k = 1) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }), d = normalize(positionGeometry.toVarying()), sky = uniform(k), t = texture(tex, vec2(d.z.atan(d.x).div(Math.PI * 2).add(.5), clamp(d.y.asin().div(Math.PI / 2), .004, .996))).level(0), s = max(dot(d, U.sun), 0), below = smoothstep(.0, -.06, d.y);
-  const col = decodeSky(t), disc = smoothstep(.99985, .99995, s).mul(24).add(pow(s, 900).mul(1.4)).mul(U.sunCol).mul(step(0, d.y)); m.colorNode = mix(mix(col, U.haze, smoothstep(.10, 0, d.y).mul(.55)).add(disc.mul(float(1).sub(U.night.mul(.96)))), U.haze, below).mul(sky); m.userData = { tex: t, k: sky }; return m;
+  const raw = decodeSky(t), col = raw.div(raw.dot(vec3(.3, .6, .1)).mul(U.night.mul(U.night)).mul(.16).add(1)), disc = smoothstep(.99985, .99995, s).mul(24).add(pow(s, 900).mul(1.4)).mul(U.sunCol).mul(step(0, d.y)); m.colorNode = mix(mix(col, U.haze, smoothstep(.10, 0, d.y).mul(.55)).add(disc.mul(float(1).sub(U.night.mul(.96)))), U.haze, below).mul(sky); m.userData = { tex: t, k: sky }; return m;
 }
 
 export function makeMaterials(tex, quality, city) {
   T = tex; q = quality; lampGrid(city); skyMap(city); U.open = openingTex();
-  const M = { blob: blobMat(), ground: groundMat(), building: buildingMat(city, false), inner: buildingMat(city, true), kit: buildingMat(city, false, true), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), people: pedMat, water: waterMat(), far: farMat() };
+  const M = { blob: blobMat(), ground: fixed(groundMat()), building: fixed(buildingMat(city, false)), inner: fixed(buildingMat(city, true)), kit: fixed(buildingMat(city, false, true)), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), people: pedMat, water: fixed(waterMat()), far: fixed(farMat()) };
   M.setStreet = t => { for (const m of [M.car, M.carInst, M.glass]) m.envMap = t; }; return M;
 }
 export { noise as noiseNode, spill, h21, h11, mcS, mnS };
