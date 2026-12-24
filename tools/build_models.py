@@ -300,7 +300,7 @@ def bus(kind="bus", lod=0):
     else: m = g.sbox((L/2+.12, 2.2, W+.12), (.08, .2, .07), .04); add("body", np.minimum(m, g.sbox((L/2+.0, 2.45, W+.03), (.14, .03, .1), .02)), BLACK, 200)
     return dict(parts=o+wheel(R, .12 if tram else .28, R*.62, 6, False, (700, 350)[lod], 1), axles=ax_, R=R, tz=.72 if tram else 1.05, L=L, W=W*2, H=H)
 BONES = dict(torso=0, head=1, uaL=2, uaR=3, faL=4, faR=5, thL=6, thR=7, shL=8, shR=9)
-JOBS = {"trex": lambda: vehicle({**TREX(), "err": .0013}), "trexl": lambda: vehicle({**TREX(), "skin": 0, "tris": 36000, "fine": 46000, "wtris": 2800, "edge": .25, "err": .002}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle({**van(), "err": .0018}), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "bus1": lambda: bus("bus", 1), "tram1": lambda: bus("tram", 1)}
+JOBS = {"trex": lambda: vehicle({**TREX(), "err": .0013}), "trexl": lambda: vehicle({**TREX(), "skin": 0, "tris": 13000, "fine": 15000, "wtris": 1200, "edge": .3, "err": .0032}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle({**van(), "err": .0018}), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "bus1": lambda: bus("bus", 1), "tram1": lambda: bus("tram", 1)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "skin": 0, "detail": 0, "tris": 10500, "wtris": 620, "err": .003}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "skin": 0, "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028, "err": .010})
 def pack(nm, r):
