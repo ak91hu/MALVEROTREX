@@ -137,11 +137,11 @@ export class World {
   initPeds() {
     const Q = this.Q, n = Q.peds, L = G.people; this.rigs = L.map(h => new Rig(h.J, h.skirt)); this.peds = Array.from({ length: n }, (_, i) => ({ i, on: false, who: (i * 7 + 3) % L.length, seed: rnd(), ph: rnd(1), run: 0, scare: 0, bt: 9, from: new Float32Array(NA), last: new Float32Array(NA), px: 0, py: 0, pz: 0 })); for (const p of this.peds) p.kind = L[p.who].n[0] === 'f' ? 1 : 0;
     const t = this.city.boneTex = new THREE.DataTexture(new Float32Array(n * NB * 12), NB * 3, n, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; G.mat.ped = G.mat.people(); G.mat.ped.rank = 1;
-    const A = (a, c) => new THREE.BufferAttribute(a, c, true), geos = L.flatMap(h => { const base = { position: A(h.pos, 4), aN: A(h.nor, 4), uv: A(h.uv, 2), aB: A(h.bone, 4), aW: A(h.wt, 4) }; return h.idx.map(ix => { const g = new THREE.BufferGeometry(); for (const k in base) g.setAttribute(k, base[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; }); }), caps = L.flatMap((h, w) => h.idx.map(() => this.peds.filter(p => p.who === w).length || 1));
+    const A = (a, c) => new THREE.BufferAttribute(a, c, true), geos = L.flatMap(h => { const base = { position: A(h.pos, 4), aN: A(h.nor, 4), uv: A(h.uv, 2), aB: A(h.bone, 4), aW: A(h.wt, 4), aE: A(h.lid, 4) }; return h.idx.map(ix => { const g = new THREE.BufferGeometry(); for (const k in base) g.setAttribute(k, base[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; }); }), caps = L.flatMap((h, w) => h.idx.map(() => this.peds.filter(p => p.who === w).length || 1));
     this.pdb = new Batch(this.scene, geos, caps, G.mat.ped, [8, ['aP', 4, 0], ['aV', 3, 4]], true); let at = 0; this.pmesh = L.map(h => h.idx.map(() => this.pdb.parts[at++]));
   }
   posePeds(dt) { // bones of everyone around, then all bodies in one batch
-    const cp = G.cam.position, D = this.city.boneTex.image.data, near = (this.Q.kit * .16) ** 2; this.pdb.begin();
+    const cp = G.cam.position, D = this.city.boneTex.image.data, n0 = Math.max(9, this.Q.kit * .13) ** 2, n1 = (this.Q.kit * .30) ** 2; this.pdb.begin();
     for (const p of this.peds) {
       if (!p.on) { p.fresh = true; continue; } const dx = p.x - cp.x, dy = p.y + .9 - cp.y, dz = p.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < 1.4) { p.fresh = true; continue; }
       const R = this.rigs[p.who], h = .97 + p.seed * .06, lies = p.mode === 'air' || p.mode === 'down', st = lies ? (p.mode === 'down' && p.t > 3.4 ? 'rise' : 'limp') : p.v < .25 ? 'idle' : 'go';
@@ -150,7 +150,7 @@ export class World {
       const bw = smooth(0, lies ? .5 : .28, p.bt); if (bw < 1) R.mix(p.from, 1 - bw); R.save(p.last); R.solve();
       const ca = Math.cos(p.a), sa = Math.sin(p.a), ct = Math.cos(tilt), sn = Math.sin(tilt); if (lies) { let lo = 9; for (let i = 0; i < NB; i++) { const q = R.P[i]; lo = Math.min(lo, sn * q[0] + ct * q[1] - (i === 4 ? .02 : i < 3 ? .11 : i < 13 ? .05 : .07)); } up = -lo; }
       E[0] = ca * ct * h; E[1] = -ca * sn * h; E[2] = -sa * h; E[3] = p.x; E[4] = sn * h; E[5] = ct * h; E[6] = 0; E[7] = p.y + up * h; E[8] = sa * ct * h; E[9] = -sa * sn * h; E[10] = ca * h; E[11] = p.z; R.write(D, p.i * NB * 12, E);
-      const L = this.pmesh[p.who][d2 < near ? 0 : 1], A = L.a, o = L.n++ * 8, y = E[7]; A[o] = p.i; A[o + 1] = p.who; A[o + 2] = p.act === 1 && st === 'idle' ? 1 : 0; A[o + 3] = p.seed * 97; A[o + 4] = p.fresh ? 0 : p.x - p.px; A[o + 5] = p.fresh ? 0 : y - p.py; A[o + 6] = p.fresh ? 0 : p.z - p.pz; p.px = p.x; p.py = y; p.pz = p.z; p.fresh = false;
+      const L = this.pmesh[p.who][d2 < n0 ? 0 : d2 < n1 ? 1 : 2], A = L.a, o = L.n++ * 8, y = E[7]; A[o] = p.i; A[o + 1] = p.who; A[o + 2] = p.act === 1 && st === 'idle' ? 1 : 0; A[o + 3] = p.seed * 97; A[o + 4] = p.fresh ? 0 : p.x - p.px; A[o + 5] = p.fresh ? 0 : y - p.py; A[o + 6] = p.fresh ? 0 : p.z - p.pz; p.px = p.x; p.py = y; p.pz = p.z; p.fresh = false;
     }
     this.city.boneTex.needsUpdate = true; this.pdb.flush();
   }

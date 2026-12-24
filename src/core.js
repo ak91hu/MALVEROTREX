@@ -27,10 +27,10 @@ export class Batch {
 
 // Quality tiers. Low is tuned for integrated graphics.
 export const TIERS = {
-  low: { kit: 60, kitN: 20, name: 'Low', px: 1.1e6, up: .66, lod: 380, tex: 512, fac: 512, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
-  medium: { kit: 90, kitN: 45, name: 'Medium', lod: 480, px: 1.9e6, up: .74, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
-  high: { kit: 140, kitN: 80, name: 'High', lod: 640, px: 2.1e6, up: 1, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
-  ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
+  low: { kit: 60, kitN: 20, name: 'Low', px: 1.1e6, up: .66, lod: 380, ppl: 1024, tex: 512, fac: 512, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
+  medium: { kit: 90, kitN: 45, name: 'Medium', lod: 480, px: 1.9e6, up: .74, ppl: 1536, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
+  high: { kit: 140, kitN: 80, name: 'High', lod: 640, px: 2.1e6, up: 1, ppl: 1536, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
+  ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, ppl: 2048, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
 };
 
 const net = new Map();
@@ -38,16 +38,16 @@ export async function download(ui) { // hosted build only: the assets are files 
   const L = [...document.querySelectorAll('link[data-n]')], all = L.reduce((s, l) => s + +l.dataset.n, 0), mb = n => (n / 1e6).toFixed(0); if (!all) return; const stop = new AbortController(); let got = 0, t = 0;
   await Promise.all(L.map(async l => { const res = await fetch(l.href, { signal: stop.signal }); if (!res.ok) throw new Error(l.id + ' ' + res.status); const a = new Uint8Array(+l.dataset.n), rd = res.body.getReader(); let o = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; a.set(value, o); o += value.length; got += value.length; if (!stop.signal.aborted && performance.now() - t > 50) { t = performance.now(); ui.load(got / all * .5, `Downloading the city, ${mb(got)} of ${mb(all)} MB`); } } net.set(l.id, a); l.remove(); })).catch(e => { stop.abort(); throw Object.assign(new Error('The download was interrupted. Check your connection and reload the page.', { cause: e }), { net: true }); }); ui.from = .5;
 }
-const b64 = id => { if (net.has(id)) { const a = net.get(id); net.delete(id); return a; } const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
-export async function gunzip(id) { const s = new Blob([b64(id)]).stream().pipeThrough(new DecompressionStream('gzip')); return await new Response(s).arrayBuffer(); }
-export async function image(id) { return createImageBitmap(new Blob([b64(id)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
+export const bin = id => { if (net.has(id)) { const a = net.get(id); net.delete(id); return a; } const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
+export async function gunzip(id) { const s = new Blob([bin(id)]).stream().pipeThrough(new DecompressionStream('gzip')); return await new Response(s).arrayBuffer(); }
+export async function image(id) { return createImageBitmap(new Blob([bin(id)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
 function pixels(img, sx, sy, sw, sh, w, h) {
   const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); x.imageSmoothingQuality = 'high';
   x.drawImage(img, sx, sy, sw, sh, 0, 0, w, h); return x.getImageData(0, 0, w, h).data;
 }
 function arrayTex(data, w, h, n, srgb, aniso) {
   const t = new THREE.DataArrayTexture(data, w, h, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.onUpdate = () => { t.image.data = null; }; t.needsUpdate = true; return t;
 }
 // Atlas rows start at the top of the image while texture v runs upward, so tiles are flipped when unpacked.
 const flip = (src, w, h, dst, off, ch) => { for (let y = 0; y < h; y++) { let s = (h - 1 - y) * w * 4, d = off + y * w * 4; for (let x = 0; x < w; x++, s += 4, d += 4) for (const [from, to] of ch) dst[d + to] = src[s + from]; } };
@@ -69,7 +69,7 @@ export async function loadTextures(q, step) {
   for (const t of [T.fa, T.fn]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const plain = async (id, srgb, rep = true, mip = true) => { const im = await image(id), w = im.width, h = im.height, d = new Uint8Array(w * h * 4); flip(pixels(im, 0, 0, w, h, w, h), w, h, d, 0, [[0, 0], [1, 1], [2, 2], [3, 3]]); im.close(); const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = 4; t.needsUpdate = true; return t; };
   [T.chips, T.cracks, T.water, T.leafc, T.leafa] = await Promise.all([plain('chips'), plain('cracks', false, false), plain('waterN'), plain('leafc', true, false), plain('leafa', false, false)]);
-  { const n = 12, a = new Uint8Array(R * R * 4 * n); for (let i = 0; i < n; i++) { const im = await image('people' + i); flip(pixels(im, 0, 0, im.width, im.height, R, R), R, R, a, i * R * R * 4, [[0, 0], [1, 1], [2, 2], [3, 3]]); im.close(); } T.people = arrayTex(a, R, R, n, true, 4); T.people.wrapS = T.people.wrapT = THREE.ClampToEdgeWrapping; }
+  { const n = 12, R = q.ppl, a = new Uint8Array(R * R * 4 * n); for (let i = 0; i < n; i++) { const im = await image('people' + i); flip(pixels(im, 0, 0, im.width, im.height, R, R), R, R, a, i * R * R * 4, [[0, 0], [1, 1], [2, 2], [3, 3]]); im.close(); } T.people = arrayTex(a, R, R, n, true, 4); T.people.wrapS = T.people.wrapT = THREE.ClampToEdgeWrapping; }
   T.sky = {}; T.plain = plain; T.noise = noiseTex(); if (step) await step(1); return T;
 }
 function noiseTex() { // tileable value noise in four octave bands
@@ -86,6 +86,6 @@ export async function loadModels() {
   }
   return M;
 }
-export async function loadPeople() { // two levels of detail per person, sharing one set of vertices
-  const buf = await gunzip('people'), n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); return H.map(h => { let o = 4 + n + h.off; const take = (A, c) => { const r = new A(buf, o, c); o += r.byteLength; o += (4 - o % 4) % 4; return r; }; return { ...h, pos: take(Int16Array, h.nv * 4), nor: take(Int8Array, h.nv * 4), uv: take(Uint16Array, h.nv * 2), bone: take(Uint8Array, h.nv * 4), wt: take(Uint8Array, h.nv * 4), idx: [take(Uint16Array, h.i0), take(Uint16Array, h.i1)] }; });
+export async function loadPeople() { // three levels of detail per person, sharing one set of vertices
+  const buf = await gunzip('people'), n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); return H.map(h => { let o = 4 + n + h.off; const take = (A, c) => { const r = new A(buf, o, c); o += r.byteLength; o += (4 - o % 4) % 4; return r; }; return { ...h, pos: take(Int16Array, h.nv * 4), nor: take(Int8Array, h.nv * 4), uv: take(Uint16Array, h.nv * 2), bone: take(Uint8Array, h.nv * 4), wt: take(Uint8Array, h.nv * 4), lid: take(Int8Array, h.nv * 4), idx: h.ni.map(k => take(Uint16Array, k)) }; });
 }
