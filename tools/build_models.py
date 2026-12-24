@@ -140,7 +140,7 @@ def vehicle(S):
         d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, sharp=((ext-off, q),))
     add("body", rest, PAINT, T*.42, inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=seams)
     for f in S.get("extra", []): 
-        for nm, d, m, t in f(g, ext, S): add(nm, d, m, T*t)
+        for nm, d, m, t in f(g, ext, S): add(nm, d, m, S.get("fine", T)*t)
     if D and S.get("cab"):
         b = S["cabin"]; seats = 1e3; x0 = S["cabmid"]
         for sx in S["seats"]: seats = np.minimum(seats, smin(g.sbox((sx, .62, .38), (.25, .09, .24), .06), g.sbox((sx-.27+0*y, .95, .38), (.07, .34, .22), .06), .06)); seats = np.minimum(seats, g.sbox((sx-.30, 1.36, .38), (.05, .09, .13), .04))
@@ -237,7 +237,7 @@ def human(kind):
         a = (0, sh, s*(w+.02)); e = (-.005, 1.16, s*(w+.055)); wr = (.02, .93, s*(w+.065)); add(g.cap(a, e, .053, .042), SHIRT, 170, "ua"+L_); add(g.cap(e, wr, .040, .030), SHIRT if kind != 1 else SKIN, 130, "fa"+L_); add(smin(g.ell((.025, .875, s*(w+.068)), (.030, .055, .016)), g.cap((.04, .90, s*(w+.06)), (.06, .86, s*(w+.055)), .010), .015), SKIN, 110, "fa"+L_)
         h_ = (0, hip, s*hw); k = (.012, .50, s*(hw+.004)); an = (-.012, .085, s*(hw+.006)); add(g.cap(h_, k, .082 if not f else .075, .055), PANTS if not f else SKIN, 200, "th"+L_); add(g.cap(k, an, .054, .040), PANTS if not f else SKIN, 170, "sh"+L_); add(np.maximum(smin(g.ell((.05, .035, s*(hw+.008)), (.135, .048, .048)), g.ell((-.03, .06, s*(hw+.006)), (.05, .06, .043)), .03), -g.y+.001), SHOE, 130, "sh"+L_)
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
-JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 15000, "wtris": 2000, "edge": .34}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
+JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 20000, "fine": 46000, "wtris": 2600, "edge": .32}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
