@@ -77,13 +77,17 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     cs = c; G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
     V = snap(V, reach)
-    n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
+    unit = lambda gr, p: (lambda s: s/(np.linalg.norm(s, axis=1, keepdims=True)+1e-9))(np.stack([sm(q, p) for q in gr], 1)); n = unit(G, V)
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
     cn = n[F]; bad = (cn*fn[:, None]).sum(-1) < crease
     if bad.any():  # at an edge take the field's normal from this face's own side; the flat normal only where even that disagrees
         P = V[F]; e = np.linalg.norm(P-np.roll(P, 1, 1), axis=2).max(1); thin = ar[ok]/(e*e+1e-9) < .12; i, j = np.nonzero(bad); own = P[i, j]*.6+P[i].mean(1)*.4
-        s = np.stack([sm(q, own) for q in G], 1); s /= np.linalg.norm(s, axis=1, keepdims=True)+1e-9; off = ((s*fn[i]).sum(1) < .55) & ~thin[i]; s[off] = fn[i][off]; cn[i, j] = s
+        s = unit(G, own); off = ((s*fn[i]).sum(1) < .55) & ~thin[i]; s[off] = fn[i][off]; cn[i, j] = s
+    if ext is not None:  # panels shade like the uncut body, so the light runs across the joints
+        X = np.pad(np.broadcast_to(ext, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], 1, mode="edge").astype(np.float32); X = [ndimage.gaussian_filter(q, .8) for q in np.gradient(X, g.h)]
+        P = V[F]; own = (P*.75+P.mean(1)[:, None]*.25).reshape(-1, 3); s = unit(X, own).reshape(-1, 3, 3); a = (s*fn[:, None]).sum(-1); e = np.linalg.norm(P-np.roll(P, 1, 1), axis=2).max(1); thin = (ar[ok]/(e*e+1e-9) < .12)[:, None]; b = (cn*s).sum(-1)
+        k = (a > .80) | (thin & (b > .3)); cn[k] = s[k]; k = (a < -.80) | (thin & (b < -.3)); cn[k] = -s[k]
     W = (V-1+np.array(lo))*g.h+g.lo
     m = np.full(len(V), mat)
     if inner is not None: e = np.broadcast_to(ext, g.n)[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]]; m = np.where(sm(np.pad(e, 1, mode="edge"), V) < -.022, inner, mat)
@@ -141,7 +145,7 @@ def vehicle(S):
         rest = np.maximum(rest, -(q-.0025))
         for sd, zz in ((("L", z), ("R", -z)) if kind == "side" and nm.startswith("door") else (("", None),)): add(nm+sd, p if zz is None else np.maximum(p, zz), PAINT, T*S["ptris"].get(nm, .06), inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=edge)
     for nm, q, m, off, t in lit:  # (part, region, material, offset, share)
-        d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, sharp=((ext-off, q),))
+        d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, ext=ext, sharp=((ext-off, q),))
     add("body", rest, PAINT, T*.42, inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=seams)
     for f in S.get("extra", []): 
         for nm, d, m, t, *sh in f(g, ext, S): add(nm, d, m, S.get("fine", T)*t, sharp=sh)
