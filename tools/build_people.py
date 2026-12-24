@@ -4,7 +4,7 @@ import sys,os,json,struct,zlib,gzip,re,io,subprocess,urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 import numpy as np
-from PIL import Image,ImageFilter
+from PIL import Image,ImageFilter, ImageDraw
 from scipy.spatial import cKDTree
 Image.MAX_IMAGE_PIXELS=None; CACHE=sys.argv[1]; ONLY=sys.argv[2].split(',') if len(sys.argv)>2 else None; HDR={'User-Agent':'asset-build/1.0'}
 RAW='https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/'; PACK='https://files.makehumancommunity.org/asset_packs/'
@@ -222,7 +222,8 @@ def make(c):
     E=np.zeros((len(V),2))
     for q in ('left','right'): i,d=target(f'expression/units/caucasian/eye-{q}-closure.target'); E[i]+=d[:,[2,1]]
     BW=np.hstack([BW[:,:NB],E])
-    cut=set(); skin=brows(img(zf(SYS).get(next(k for k in zf(SYS).f if k.startswith('skins/'+c['skin']+'/') and k.endswith('.png')))),c['brow'],V)
+    cut=set(); skin=brows(img(zf(SYS).get(next(k for k in zf(SYS).f if k.startswith('skins/'+c['skin']+'/') and k.endswith('.png')))),c['brow'],V); hip=V[SK['joints'][SK['bones']['upperleg01.L']['head']]].mean(0)[1]; dr=ImageDraw.Draw(skin)
+    for q in BF[((abs(V[BF[:,:,0]][:,:,1]-hip)<1.7)&(abs(V[BF[:,:,0]][:,:,0])<2.4)).all(1)]: dr.polygon([(BT[k][0]*skin.width,(1-BT[k][1])*skin.height) for k in q[:,1]],fill=(30,30,34)) # shorts
     def add(ref,kind,k,fn):
         t,obj,dif,ao,_=asset(ref,k); _,T,F=loadobj(obj); P,W,cu,_,_=fit(t,V); m=img(dif,'RGBA' if kind in (HAIR,LASH) else 'RGB'); m=tint(m,fn) if fn else m
         if ao and kind==CLOTH: a=np.asarray(img(ao,'L').resize(m.size)).astype(float)[...,None]/255; m=Image.fromarray((np.asarray(m)*(.35+.65*a)).clip(0,255).astype(np.uint8))
@@ -241,11 +242,11 @@ def make(c):
         for j,sx in ((0,x),(1,1-x)): w[:,g[j]]=tot*(1-hp)*sx*(1-d); w[:,g[2+j]]=tot*(1-hp)*sx*d
         M[i]=(p,t,f,w,k,m)
     M.insert(0,(V,BT,BB,BW,SKINC,skin))
-    lo=min(m[0][np.unique(m[2][:,:,0])][:,1].min() for m in M); PP=[];UU=[];FF=[];WW=[];KK=[];CH=[];off=0
+    lo=min(m[0][np.unique(m[2][:,:,0])][:,1].min() for m in M); PP=[];UU=[];FF=[];WW=[];KK=[];CH=[];off=0; neck=(V0[SK['joints'][SK['bones']['head']['head']]].mean(0)[1]-lo)*.1
     for mi,(P,T,F,W,kind,m) in enumerate(M):
         ix,inv=weld(F[:,:,0].ravel(),F[:,:,1].ravel()); vi=F[:,:,0].ravel()[ix]; ti=F[:,:,1].ravel()[ix]; f=inv.reshape(-1,3); p=(P[vi]-[0,lo,0])*.1; uv=T[ti]; f=f[(f[:,0]!=f[:,1])&(f[:,1]!=f[:,2])&(f[:,0]!=f[:,2])]
         for b in (charts(f,uv) if kind not in (HAIR,LASH) else [[*uv.min(0),*uv.max(0),list(range(len(f)))]]):
-            tr=f[b[4]]; ar3=np.linalg.norm(np.cross(p[tr[:,1]]-p[tr[:,0]],p[tr[:,2]]-p[tr[:,0]]),axis=1).sum(); d1,d2=uv[tr[:,1]]-uv[tr[:,0]],uv[tr[:,2]]-uv[tr[:,0]]; ar2=np.abs(d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]).sum(); hy=p[tr.ravel(),1].mean(); dens={SKINC:3.0 if hy>1.36 else 1.0,CLOTH:1.0,SHOE:.8,HAIR:.75,EYE:3.4,LASH:2.6,HAT:1.0,PHONE:.6}[kind]; CH.append(dict(m=mi,b=b,k=dens*(ar3/max(ar2,1e-9))**.5,tr=tr+off))
+            tr=f[b[4]]; ar3=np.linalg.norm(np.cross(p[tr[:,1]]-p[tr[:,0]],p[tr[:,2]]-p[tr[:,0]]),axis=1).sum(); d1,d2=uv[tr[:,1]]-uv[tr[:,0]],uv[tr[:,2]]-uv[tr[:,0]]; ar2=np.abs(d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]).sum(); dens={SKINC:1.0 if ar3<.05 else 3.0 if (p[tr.ravel(),1]>neck).mean()>.3 else 1.0,CLOTH:1.0,SHOE:.8,HAIR:.75,EYE:3.4,LASH:2.6,HAT:1.0,PHONE:.6}[kind]; CH.append(dict(m=mi,b=b,k=dens*(ar3/max(ar2,1e-9))**.5,tr=tr+off))
         PP.append(p);UU.append(uv);FF.append(f+off);WW.append(W[vi]);KK.append(np.full(len(p),kind));off+=len(p)
     P=np.concatenate(PP);UV=np.concatenate(UU);W=np.concatenate(WW);K=np.concatenate(KK)
     # one picture per person: every island gets room by its real size
