@@ -169,7 +169,7 @@
    [
     [
      "break_1",
-     "const c=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;$Wconst x=best.mx+w.nx*17,z=best.mz+w.nz*17;g.put(x,z,Math.atan2(-w.nz,-w.nx));g.repair();c.setVel(-w.nx*22,0,-w.nz*22);G.tw=w;g.free={p:at(9,8,3.0),t:at(0,0,2.6),f:58};",
+     "const ch=G.player.ch,g=G.game;g.free=null;for(const k in G.input.k)G.input.k[k]=0;G.traffic.ai.length=0;$Wconst x=best.mx+w.nx*17,z=best.mz+w.nz*17;g.put(x,z,Math.atan2(-w.nz,-w.nx));g.repair();ch.setVel(-w.nx*22,0,-w.nz*22);G.tw=w;g.free={p:at(9,8,3.0),t:at(0,0,2.6),f:58};",
      32,
      "G.input.k.KeyW=1;"
     ],
