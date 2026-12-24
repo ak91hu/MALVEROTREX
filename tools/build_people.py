@@ -217,9 +217,9 @@ def shade(P,N,F,ext=2.2,eps=.022,mid=None): # open sky seen from every vertex, b
         y=1-(i+.5)/72*1.35; r=max(0,1-y*y)**.5; th=2*np.pi*i/g; d=np.array([np.cos(th)*r,y,np.sin(th)*r]); x=np.cross(d,[0,1,0] if abs(y)<.9 else [1,0,0]); x/=np.linalg.norm(x); z=np.cross(d,x); U=((np.stack([(Q-mid)@x,(Q-mid)@z],1)/ext+.5)*G).astype(int).clip(0,G-1); k=U[:,0]*G+U[:,1]; D=np.full(G*G,-9.); np.maximum.at(D,k,Q@d); w=np.maximum(N@d,0)*(1 if y>0 else .5); see=(D[k[-len(P):]]-P@d)<eps; S+=w*see; W+=w
     return S/np.maximum(W,1e-6)
 def inside(V): # faces of the mouth cavity, never seen
-    neck=V[SK['joints'][SK['bones']['head']['head']]].mean(0); F=BF[:,:,0]; h=(V[F][:,:,1].min(1)>neck[1]-.3); G=F[h]; n=np.zeros_like(V); fn=np.cross(V[G[:,1]]-V[G[:,0]],V[G[:,2]]-V[G[:,0]])
+    neck=V[SK['joints'][SK['bones']['head']['head']]].mean(0); F=BF[:,:,0]; h=(V[F][:,:,1].min(1)>neck[1]-.9); G=F[h]; n=np.zeros_like(V); fn=np.cross(V[G[:,1]]-V[G[:,0]],V[G[:,2]]-V[G[:,0]])
     for k in range(3): np.add.at(n,G[:,k],fn)
-    n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); u=np.unique(G); m=np.zeros(len(V),int); m[u]=np.arange(len(u)); a=np.zeros(len(V)); a[u]=shade(V[u]*.1,n[u],m[G],.5,.006,(neck+[0,1,.3])*.1); return h&(a[F]<.012).all(1)&(abs(V[F][:,:,0])<.33).all(1)&(V[F][:,:,2]>neck[2]+.15).all(1),np.where(np.isin(np.arange(len(V)),u),(a/.2).clip(0,1),1)
+    n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); u=np.unique(G); m=np.zeros(len(V),int); m[u]=np.arange(len(u)); a=np.zeros(len(V)); a[u]=shade(V[u]*.1,n[u],m[G],.5,.006,(neck+[0,1,.3])*.1); return h&(a[F]<.012).all(1)&(abs(V[F][:,:,0])<.33).all(1)&(V[F][:,:,2]>neck[2]+.15).all(1)&(V[F][:,:,2]<V[u][:,2].max()-.45).all(1),np.where(np.isin(np.arange(len(V)),u),(a/.2).clip(0,1),1)
 def normals(P,F):
     n=np.zeros_like(P); fn=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]])
     for k in range(3): np.add.at(n,F[:,k],fn)
@@ -286,7 +286,7 @@ def make(c):
     F=np.concatenate(F2); fk=K[F[:,0]]; o=np.round(P/2e-5).astype(np.int64); _,wi=np.unique(np.concatenate([o,K[:,None]],1),axis=0,return_inverse=True); wi=wi.reshape(-1); fn=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); N=np.zeros((wi.max()+1,3))
     for k in range(3): np.add.at(N,wi[F[:,k]],fn)
     N=N[wi]; N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
-    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.65+d/np.linalg.norm(d,axis=1,keepdims=True)*.35; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8; E=np.zeros((len(P),4)); E[:,:2]=W[:,NB:NB+2]*1e3/127; AO=np.where(K==SKINC,AO*(.1+.9*W[:,NB+2]),AO)
+    hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.65+d/np.linalg.norm(d,axis=1,keepdims=True)*.35; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8; E=np.zeros((len(P),4)); E[:,:2]=W[:,NB:NB+2]*1e3/127; AO=np.where(K==SKINC,AO*(.1+.9*W[:,NB+2]),AO); hv=np.where((K==SKINC)&(P[:,1]>neck-.1))[0]; q=hv[cKDTree(P[hv]).query_pairs(.009,output_type='ndarray')]; q=np.concatenate([q,q[:,::-1]]); d=P[q[:,1]]-P[q[:,0]]; l=np.linalg.norm(d,axis=1); a,b=N[q[:,0]],N[q[:,1]]; o=((a*b).sum(1)<-.15)&((l<1e-4)|(((d*a).sum(1)>.3*l)&((d*b).sum(1)<-.3*l))|(((a*b).sum(1)<-.4)&(l<.0045)&((d*a).sum(1)>-.7*l)&((d*b).sum(1)<.7*l))); m=np.ones(len(P)); np.minimum.at(m,q[o,0],l[o]/.009); AO*=.12+.88*m # surfaces that face each other: lips, lids, nostrils
     va=np.zeros(len(P)); fa=np.linalg.norm(fn,axis=1); [np.add.at(va,F[:,k],fa) for k in range(3)]; q=cKDTree(P).query_pairs(.035,output_type='ndarray'); B=N*va[:,None]; Sn=B.copy(); w_=va.copy()
     for a,b in ((0,1),(1,0)):
         w_+=np.bincount(q[:,a],va[q[:,b]],len(P)); Sn+=np.stack([np.bincount(q[:,a],B[q[:,b],k],len(P)) for k in range(3)],1)
