@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { G, Batch, clamp, rnd, hash, V3, lerp, pick } from './core.js';
 import { PROPS, propGeos, treeGeos, bridgeGeo, riverGeo, landmarkGeo, outerGeo, blockGeo } from './geo.js';
 import { yaw } from './physics.js';
-import { subGeo, wheelGeo, SKINS } from './vehicle.js';
+import { subGeo, wheelGeo, isPane } from './vehicle.js';
 import { Kits } from './kit.js';
 import { KC } from './materials.js';
 import { Rig, NA, NB } from './gait.js';
@@ -21,17 +21,17 @@ export class Blobs { // soft contact shadows under everything that stands on the
 }
 export class InstSet { // cars that drive by or stand parked: three detail levels plus wheels in one batch; caps: kind -> copies per level
   constructor(scene, caps) {
-    const M = G.models, geos = [], cap = [], body = L => L.bodyG ||= subGeo(L, L.parts.filter(p => p[0] !== 'wheel').map(p => [p[1], p[2]])); this.k = {}; this.f = 0;
-    for (const k in caps) { const l1 = M[k + '1'] || M[k], lod = [G.q.detail ? M[k] : l1, l1, M[k + '2'] || l1]; this.k[k] = { H: M[k], at: geos.length, skin: SKINS[k] ?? -1 }; lod.forEach((L, i) => { geos.push(body(L), wheelGeo(L)); cap.push(caps[k][i], caps[k][i] * M[k].axles.length * 2); }); }
-    this.b = new Batch(scene, geos, cap, G.mat.carBatch, [28, ['c0', 4, 0], ['c1', 4, 4], ['c2', 4, 8], ['p0', 4, 12], ['p1', 4, 16], ['p2', 4, 20], ['cC', 4, 24]], true);
+    const M = G.models, geos = [], cap = [], panes = [], pcap = [], pick = (L, f) => subGeo(L, L.parts.filter(p => p[0] !== 'wheel' && f(p[0])).map(p => [p[1], p[2]])), lay = [28, ['c0', 4, 0], ['c1', 4, 4], ['c2', 4, 8], ['p0', 4, 12], ['p1', 4, 16], ['p2', 4, 20], ['cC', 4, 24]]; this.k = {}; this.f = 0;
+    for (const k in caps) { const l1 = M[k + '1'] || M[k], lod = [M[k], l1, M[k + '2'] || l1], see = M[k].parts.some(p => p[0] === 'wshield'); this.k[k] = { H: M[k], at: geos.length, pane: see ? panes.length : -1 }; lod.forEach((L, i) => { geos.push(i || !see ? L.shutG ||= pick(L, n => !n.startsWith('lamp')) : L.openG ||= pick(L, n => !isPane(n)), wheelGeo(L)); cap.push(caps[k][i], caps[k][i] * M[k].axles.length * 2); }); if (see) { panes.push(M[k].paneG ||= pick(M[k], isPane)); pcap.push(caps[k][0]); } }
+    this.b = new Batch(scene, geos, cap, G.mat.carBatch, lay, true); this.g = panes.length ? new Batch(scene, panes, pcap, G.mat.glassBatch, lay, false) : null; if (this.g) for (const s of this.g.sets) s.m.renderOrder = 3; // the nearest cars have windows one can look through
   }
-  begin() { this.f++; this.b.begin(); }
+  begin() { this.f++; this.b.begin(); this.g?.begin(); }
   add(kind, lod, mat, col, spin = 0, steer = 0, own, no = 1) { // own: the thing that moves, which remembers where it stood a frame ago
     if (own) no = own.no ||= 1 + (this.q = ((this.q | 0) + 7) % 15); const K = this.k[kind], P = this.b.parts; while (lod < 3 && P[K.at + lod * 2].n >= P[K.at + lod * 2].cap) lod++; if (lod > 2) return; const old = own?.im?.f === this.f - 1 ? own.im.m : null, now = own && (own.im ||= { m: new Float32Array(12 + K.H.axles.length * 24) }); let j = 0;
-    const put = (p, m, skin) => { const a = p.a, e = m.elements, o = p.n++ * 28; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const v = e[c * 4 + r], q = r * 4 + c; a[o + q] = v; a[o + 12 + q] = old ? old[j + q] : v; if (now) now.m[j + q] = v; } j += 12; a[o + 24] = col[0]; a[o + 25] = col[1]; a[o + 26] = col[2]; a[o + 27] = skin + 1 + no * 8; };
-    put(P[K.at + lod * 2], mat, K.skin); for (const ax of K.H.axles) for (const s of [-1, 1]) { W1.makeRotationY((s > 0 ? 0 : Math.PI) - (ax === K.H.axles[0] ? steer : 0)); if (spin) { W2.makeRotationZ(-spin * s); W1.multiply(W2); } W1.setPosition(ax, K.H.R, s * K.H.tz); W1.premultiply(mat); put(P[K.at + lod * 2 + 1], W1, -1); } if (now) now.f = this.f;
+    const put = (p, m) => { const a = p.a, e = m.elements, o = p.n++ * 28; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const v = e[c * 4 + r], q = r * 4 + c; a[o + q] = v; a[o + 12 + q] = old ? old[j + q] : v; if (now) now.m[j + q] = v; } j += 12; a[o + 24] = col[0]; a[o + 25] = col[1]; a[o + 26] = col[2]; a[o + 27] = no; };
+    put(P[K.at + lod * 2], mat); if (!lod && K.pane >= 0) { j = 0; put(this.g.parts[K.pane], mat); } for (const ax of K.H.axles) for (const s of [-1, 1]) { W1.makeRotationY((s > 0 ? 0 : Math.PI) - (ax === K.H.axles[0] ? steer : 0)); if (spin) { W2.makeRotationZ(-spin * s); W1.multiply(W2); } W1.setPosition(ax, K.H.R, s * K.H.tz); W1.premultiply(mat); put(P[K.at + lod * 2 + 1], W1); } if (now) now.f = this.f;
   }
-  end() { this.b.flush(); }
+  end() { this.b.flush(); this.g?.flush(); }
 }
 const W1 = new THREE.Matrix4(), W2 = new THREE.Matrix4();
 export const boxHit = (ax, az, aa, al, aw, bx, bz, ba, bl, bw) => { const ca = Math.cos(aa), sa = Math.sin(aa), cb = Math.cos(ba), sb = Math.sin(ba), dx = bx - ax, dz = bz - az, c = Math.abs(ca * cb + sa * sb), s = Math.abs(ca * sb - sa * cb); return Math.abs(dx * ca + dz * sa) < al + bl * c + bw * s && Math.abs(-dx * sa + dz * ca) < aw + bl * s + bw * c && Math.abs(dx * cb + dz * sb) < bl + al * c + aw * s && Math.abs(-dx * sb + dz * cb) < bw + al * s + aw * c; };
@@ -86,7 +86,7 @@ export class World {
     this.pb.begin(); for (const t of this.tm) for (const k in t) t[k].count = 0; const lamp = this.T.indexOf('lamp'), t0 = this.T.indexOf('tree0');
     this.each(this.grid, x, z, Q.treeR, i => { if (!this.al[i]) return; const dx = this.px[i] - x, dz = this.pz[i] - z, d = Math.hypot(dx, dz), t = this.pt[i]; if (d > (t >= t0 ? Q.treeR : t === lamp ? Q.lamR : Q.propR) || !near(dx, dz, d)) return; const y = this.propY(i); if (!this.al[i]) return; const s = this.ps[i]; if (d < 55) { const r = t >= t0 ? .55 : Math.max(.22, (PROPS[this.T[t]].r || .3) * 1.15); this.bs.add(this.px[i], y + .025, this.pz[i], 0, r, r, r * .7, .6); } m4.compose(p3.set(this.px[i], y, this.pz[i]), q4.setFromAxisAngle(UP, -this.pa[i]), s3.set(s, s, s)); if (t >= t0) { const M = this.tm[t - t0]; let k = d < Q.detail * .55 + 14 ? 'near' : d < 60 + Q.detail ? 'mid' : 'far'; if (k === 'near' && M.near.count >= 46) k = 'mid'; if (k === 'mid' && M.mid.count >= 220) k = 'far'; if (M[k].count < M[k].instanceMatrix.count) M[k].setMatrixAt(M[k].count++, m4); if ((k !== 'far' || d < 130) && M.trunk.count < 260) M.trunk.setMatrixAt(M.trunk.count++, m4); } else { const M = this.pm[t]; if (M.n < M.cap) m4.toArray(M.a, M.n++ * 16); } }); s3.set(1, 1, 1);
     const fin = m => { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }; this.pb.flush(); for (const t of this.tm) for (const k in t) fin(t[k]);
-    const S = this.pset; S.begin(); this.each(this.cgrid, x, z, Q.carR, i => { if (!this.cl[i]) return; const dx = this.cx[i] - x, dz = this.cz[i] - z, d = Math.hypot(dx, dz); if (d > Q.carR || !near(dx, dz, d)) return; { const M = G.models[KINDS[this.ck[i]]]; if (d < 95) this.bs.add(x + dx, this.city.ground(x + dx, z + dz).h + .03, z + dz, this.ca[i], M.L / 2 + .16, M.W / 2 + .2, .5, .86); } S.add(KINDS[this.ck[i]], d < Q.detail * .28 ? 0 : d < Q.detail * .45 + 20 ? 1 : 2, this.carMat(i), PAINTS[this.cc[i]], 0, 0, null, 1 + i % 15); }); S.end(); this.bs.end();
+    const S = this.pset; S.begin(); this.each(this.cgrid, x, z, Q.carR, i => { if (!this.cl[i]) return; const dx = this.cx[i] - x, dz = this.cz[i] - z, d = Math.hypot(dx, dz); if (d > Q.carR || !near(dx, dz, d)) return; { const M = G.models[KINDS[this.ck[i]]]; if (d < 95) this.bs.add(x + dx, this.city.ground(x + dx, z + dz).h + .03, z + dz, this.ca[i], M.L / 2 + .16, M.W / 2 + .2, .5, .86); } S.add(KINDS[this.ck[i]], d < Math.max(9, Q.detail * .28) ? 0 : d < Q.detail * .45 + 22 ? 1 : 2, this.carMat(i), PAINTS[this.cc[i]], 0, 0, null, 1 + i % 15); }); S.end(); this.bs.end();
     this.kits.refill(x, z, (dx, dz, d, cw) => d < 14 + cw || dx * fx + dz * fz > d * tan - cw);
   }
   carMat(i, out = m4) { const x = this.cx[i], z = this.cz[i], a = this.ca[i], c = Math.cos(a), s = Math.sin(a), M = G.models[KINDS[this.ck[i]]], ax = M.axles[0], c0 = this.city; const hf = c0.ground(x + c * ax, z + s * ax).h, hb = c0.ground(x - c * ax, z - s * ax).h, hl = c0.ground(x + s * .7, z - c * .7).h, hr = c0.ground(x - s * .7, z + c * .7).h; e4.set(Math.atan2(hl - hr, 1.4) * .9, -a, Math.atan2(hf - hb, ax * 2), 'YZX'); return out.compose(p3.set(x, (hf + hb) / 2, z), q4.setFromEuler(e4), s3.set(1, 1, 1)); }

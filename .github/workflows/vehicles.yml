@@ -1,0 +1,17 @@
+name: vehicles
+on: { workflow_dispatch: {}, push: { paths: ['tools/import_vehicles.py', 'tools/simplify.mjs', '.github/workflows/vehicles.yml'] } }
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: npm ci --ignore-scripts && pip install -q numpy scipy pillow brotli fonttools embreex==4.4.0
+      - run: JOBS=4 python tools/import_vehicles.py build/vehicles && rm -f build/vehicles/*.glb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: vehicles, path: build/vehicles, retention-days: 5 }
