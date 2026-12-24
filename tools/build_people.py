@@ -145,20 +145,20 @@ def relax(V): # half-closed, gathered fingers in place of the spread rest pose
             for k in range(3): n=f'finger{f}-{k+1}.{s}'; h=J2[n]; T=np.eye(4); T[:3,:3]=turn[k]; T[:3,3]=h-turn[k]@h; M=M@T; O+=w[n][:,None]*((V@M[:3,:3].T+M[:3,3])-V)
     return O
 Y,O='young','old'; CAST=[
- dict(n='m1',g='male',eth={'caucasian':1},old=.12,mus=.15,h=.12,skin='young_caucasian_male',brow='eyebrow001',cloth=[('male_casualsuit05',None)],shoe=('shoes02',None),hair=('short02',mul(.75,.7,.66))),
+ dict(n='m1',g='male',eth={'caucasian':1},old=.12,mus=.15,h=.12,skin='young_caucasian_male',brow='eyebrow001',cloth=[('male_casualsuit05',None)],shoe=('shoes02',None),hair=('short02',mul(1.05,.92,.82))),
  dict(n='m2',eye=[.30,.38,.42],g='male',eth={'caucasian':1},old=.45,fat=.35,h=.02,skin='middleage_caucasian_male',brow='eyebrow001',cloth=[('suits01:toigo_male_suit_3',None)],shoe=('shoes03',None),hair=('short04',mul(1.7,1.5,1.35))),
  dict(n='m3',g='male',eth={'caucasian':1},old=.95,fat=.1,h=-.12,skin='old_caucasian_male',brow='eyebrow001',cloth=[('male_casualsuit03',shirt([.62,.68,.74]))],shoe=('shoes04',None),hair=('short04',lambda a:lum(a)*2.6+.12),hat=('fedora01',stain)),
  dict(n='m4',eye=[.20,.12,.08],g='male',eth={'african':1},old=.05,mus=.3,h=-.02,skin='young_african_male',brow='eyebrow001',cloth=[('shirts01:toigo_fisherman_sweater',lambda a:lum(a)*np.array([.62,.66,.60])*1.5),('pants01:toigo_wool_pants',mul(.75,.72,.68))],shoe=('shoes05',None),hair=('short01',mul(.6,.55,.5))),
  dict(n='m5',eye=[.20,.12,.08],g='male',eth={'asian':1},old=.1,h=-.05,skin='young_asian_male',brow='eyebrow001',cloth=[('male_casualsuit06',plain([.30,.33,.30]))],shoe=('shoes05',None),hair=('short04',mul(.8,.75,.75))),
- dict(n='m6',eye=[.33,.36,.22],g='male',eth={'caucasian':.8,'african':.2},old=.35,fat=.55,mus=.1,h=.0,skin='middleage_caucasian_male',brow='eyebrow001',cloth=[('male_casualsuit01',None)],shoe=('shoes01',mul(.55,.42,.36)),hair=('short01',lambda a:lum(a)*np.array([1.5,1.05,.75])+.02)),
+ dict(n='m6',eye=[.33,.36,.22],g='male',eth={'caucasian':.8,'african':.2},old=.35,fat=.55,mus=.1,h=.0,skin='middleage_caucasian_male',brow='eyebrow001',cloth=[('male_casualsuit01',None)],shoe=('shoes01',mul(.55,.42,.36)),hair=('hair01:culturalibre_hair_02',lambda a:lum(a)*np.array([1.35,.95,.68])+.02)),
  dict(n='f1',eye=[.28,.40,.46],g='female',eth={'caucasian':1},old=.08,h=.05,skin='young_caucasian_female',brow='eyebrow002',cloth=[('female_casualsuit01',flat([.78,.75,.70]))],shoe=('shoes05',None),hair=('ponytail01',None)),
  dict(n='f2',g='female',eth={'caucasian':1},old=.42,fat=.1,h=.0,skin='middleage_caucasian_female',brow='eyebrow002',cloth=[('suits01:toigo_female_suit',None)],shoe=('shoes03',None),hair=('hair01:toigo_curled_under_bob',None),skirt=(0,.2)),
  dict(n='f3',eye=[.34,.42,.46],g='female',eth={'caucasian':1},old=.95,fat=.3,h=-.2,skin='old_caucasian_female',brow='eyebrow002',cloth=[('shirts01:toigo_fisherman_sweater',lambda a:lum(a)*np.array([1.15,.92,.74])*1.25),('skirts01:toigo_long_full_skirt',mul(.8,.8,.8))],shoe=('shoes04',None),hair=('hair01:toigo_blunt_bob',lambda a:lum(a)*np.array([.95,.94,.93])+.30),skirt=(1,.5)),
- dict(n='f4',eye=[.20,.12,.08],g='female',eth={'asian':1},old=.08,fat=-.2,h=.06,skin='young_asian_female',brow='eyebrow002',cloth=[('dress01:toigo_shift_dress',grey([.62,.16,.14],.6))],shoe=('shoes03',None),hair=('long01',mul(.55,.5,.5)),skirt=(0,.2)),
+ dict(n='f4',eye=[.20,.12,.08],g='female',eth={'asian':1},old=.08,fat=-.2,h=.06,skin='young_asian_female',brow='eyebrow002',cloth=[('dress01:toigo_shift_dress',grey([.62,.16,.14],.6))],shoe=('shoes03',None),hair=('hair01:culturalibre_hair_01',lambda a:lum(a)*np.array([.62,.55,.52])),skirt=(0,.2)),
  dict(n='f5',eye=[.20,.12,.08],g='female',eth={'african':1},old=.1,h=.1,skin='young_african_female',brow='eyebrow002',cloth=[('female_casualsuit01',flat([.62,.42,.14]))],shoe=('shoes06',None),hair=('afro01',None)),
  dict(n='f6',g='female',eth={'caucasian':1},old=.2,h=.08,skin='young_caucasian_female2',brow='eyebrow002',cloth=[('female_elegantsuit01',lambda a:np.where(a[...,0:1]>a[...,1:2]*1.12,(lum(a)*1.5+.25)*np.array([.86,.83,.78]),a*np.array([.45,.5,.72])))],shoe=('shoes03',None),hair=('hair01:rehmanpolanski_hair_bun_brown',None),skirt=(0,.2)),
 ]
-SZ=1024; SKINC,CLOTH,SHOE,HAIR,EYE,HAT,PHONE=range(7)
+SZ=2048; SKINC,CLOTH,SHOE,HAIR,EYE,HAT,PHONE,LASH=range(8)
 def weld(vi,ti): # one vertex per position and picture corner
     k=vi.astype(np.int64)*1000003+ti; u,ix,inv=np.unique(k,return_index=True,return_inverse=True); return ix,inv.reshape(-1)
 def charts(F,uv): # islands of the unwrap, merged where their boxes overlap
@@ -221,13 +221,13 @@ def make(c):
     V=relax(body(c)); M=[] # pieces: P uv F W kind picture
     cut=set(); skin=brows(img(zf(SYS).get(next(k for k in zf(SYS).f if k.startswith('skins/'+c['skin']+'/') and k.endswith('.png')))),c['brow'],V)
     def add(ref,kind,k,fn):
-        t,obj,dif,ao,_=asset(ref,k); _,T,F=loadobj(obj); P,W,cu,_,_=fit(t,V); m=img(dif,'RGBA' if kind==HAIR else 'RGB'); m=tint(m,fn) if fn else m
+        t,obj,dif,ao,_=asset(ref,k); _,T,F=loadobj(obj); P,W,cu,_,_=fit(t,V); m=img(dif,'RGBA' if kind in (HAIR,LASH) else 'RGB'); m=tint(m,fn) if fn else m
         if ao and kind==CLOTH: a=np.asarray(img(ao,'L').resize(m.size)).astype(float)[...,None]/255; m=Image.fromarray((np.asarray(m)*(.35+.65*a)).clip(0,255).astype(np.uint8))
         M.append((P,T,F,W,kind,m)); return cu
     for ref,fn in c['cloth']: cut|=set(add(ref,CLOTH,'clothes',fn) if ref[:5]!='dress' else add(ref,CLOTH,'clothes',fn)[:0])
     cut|=set(add(c['shoe'][0],SHOE,'clothes',c['shoe'][1])); add(c['hair'][0],HAIR,'hair',c['hair'][1])
     if 'hat' in c: add(c['hat'][0],HAT,'clothes',c['hat'][1]); p,t,f,w,k,m=M[-2]; H=M[-1]; p,h=under(p,f[:,:,0],H[0],H[2][:,:,0],.6,.25); M[-2]=(p,t,f[~h],w,k,m)
-    t=open(core('eyes/low-poly/low-poly.mhclo'),encoding='utf8').read(); _,T,F=loadobj(core('eyes/low-poly/low-poly.obj')); P,W,*_=fit(t,V); M.append((P,T,F,W,EYE,tint(img(core('eyes/materials/brown_eye.png')),iris(c.get('eye',[.36,.22,.13])))))
+    add('eyelashes01',LASH,'eyelashes',None); t=open(core('eyes/high-poly/high-poly.mhclo'),encoding='utf8').read(); _,T,F=loadobj(core('eyes/high-poly/high-poly.obj')); P,W,*_=fit(t,V); M.append((P,T,F,W,EYE,tint(img(core('eyes/materials/brown_eye.png')),iris(c.get('eye',[.36,.22,.13])))))
     if True: # a phone in the right hand, folded away until it is used
         j=lambda n,e:V[SK['joints'][SK['bones'][n][e]]].mean(0); u=j('finger3-1.R','head')-j('wrist.R','head'); u/=np.linalg.norm(u); v=j('finger2-1.R','head')-j('finger5-1.R','head'); v-=u*(u@v); v/=np.linalg.norm(v); n=np.cross(u,v); n*=np.sign(n@(j('finger3-2.R','tail')-j('finger3-1.R','head'))); o=j('finger3-1.R','head')+n*.33+u*.25; P=np.array([o+u*a*.74+v*b*.36+n*c*.04 for c in (-1,1) for a in (-1,1) for b in (-1,1)]); q=[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]; vi=np.array([p for a in q for p in a]); T=np.array([[.05,.05],[.05,.95],[.95,.95],[.95,.05]]*6)*[.5,1]+[[.5*(k==1),0] for k in range(6) for _ in range(4)]; F=np.array([[(4*k+a,4*k+a) for a in t] for k in range(6) for t in ((0,1,2),(0,2,3))]); W=np.zeros((24,NB)); W[:,KEEP.index('wrist.R')]=1; m=np.zeros((64,64,3),np.uint8)+18; m[4:60,36:60]=[150,175,205]; m[10:22,38:58]=[225,228,232]; m[26:54:6,38:54]=[90,100,120]; M.append((P[vi],T,F,W,PHONE,Image.fromarray(m)))
     keep=~np.isin(BF[:,:,0],list(cut)).any(1)&~inside(V); BB=BF[keep]; nc=len(c['cloth']); V0=V
@@ -241,8 +241,8 @@ def make(c):
     lo=min(m[0][np.unique(m[2][:,:,0])][:,1].min() for m in M); PP=[];UU=[];FF=[];WW=[];KK=[];CH=[];off=0
     for mi,(P,T,F,W,kind,m) in enumerate(M):
         ix,inv=weld(F[:,:,0].ravel(),F[:,:,1].ravel()); vi=F[:,:,0].ravel()[ix]; ti=F[:,:,1].ravel()[ix]; f=inv.reshape(-1,3); p=(P[vi]-[0,lo,0])*.1; uv=T[ti]; f=f[(f[:,0]!=f[:,1])&(f[:,1]!=f[:,2])&(f[:,0]!=f[:,2])]
-        for b in (charts(f,uv) if kind!=HAIR else [[*uv.min(0),*uv.max(0),list(range(len(f)))]]):
-            tr=f[b[4]]; ar3=np.linalg.norm(np.cross(p[tr[:,1]]-p[tr[:,0]],p[tr[:,2]]-p[tr[:,0]]),axis=1).sum(); d1,d2=uv[tr[:,1]]-uv[tr[:,0]],uv[tr[:,2]]-uv[tr[:,0]]; ar2=np.abs(d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]).sum(); hy=p[tr.ravel(),1].mean(); dens={SKINC:2.4 if hy>1.25 else 1.0,CLOTH:1.0,SHOE:.8,HAIR:.75,EYE:3.2,HAT:1.0,PHONE:.6}[kind]; CH.append(dict(m=mi,b=b,k=dens*(ar3/max(ar2,1e-9))**.5,tr=tr+off))
+        for b in (charts(f,uv) if kind not in (HAIR,LASH) else [[*uv.min(0),*uv.max(0),list(range(len(f)))]]):
+            tr=f[b[4]]; ar3=np.linalg.norm(np.cross(p[tr[:,1]]-p[tr[:,0]],p[tr[:,2]]-p[tr[:,0]]),axis=1).sum(); d1,d2=uv[tr[:,1]]-uv[tr[:,0]],uv[tr[:,2]]-uv[tr[:,0]]; ar2=np.abs(d1[:,0]*d2[:,1]-d1[:,1]*d2[:,0]).sum(); hy=p[tr.ravel(),1].mean(); dens={SKINC:3.0 if hy>1.36 else 1.0,CLOTH:1.0,SHOE:.8,HAIR:.75,EYE:3.4,LASH:2.6,HAT:1.0,PHONE:.6}[kind]; CH.append(dict(m=mi,b=b,k=dens*(ar3/max(ar2,1e-9))**.5,tr=tr+off))
         PP.append(p);UU.append(uv);FF.append(f+off);WW.append(W[vi]);KK.append(np.full(len(p),kind));off+=len(p)
     P=np.concatenate(PP);UV=np.concatenate(UU);W=np.concatenate(WW);K=np.concatenate(KK)
     # one picture per person: every island gets room by its real size
@@ -271,7 +271,7 @@ def make(c):
     for k in range(3): np.add.at(N,wi[F[:,k]],fn)
     N=N[wi]; N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
     hr=K==HAIR; hc=P[hr].mean(0); d=P[hr]-hc; N[hr]=N[hr]*np.sign((N[hr]*d).sum(1,keepdims=True)+1e-9); N[hr]=N[hr]*.45+d/np.linalg.norm(d,axis=1,keepdims=True)*.55; N/=np.linalg.norm(N,axis=1,keepdims=True); AO=.3+.7*shade(P,N,F)**.8
-    J=np.array([(V0[SK['joints'][SK['bones'][b]['head']]].mean(0)-[0,lo,0])*.1 for b in KEEP]); top=P[:,1].max(); print(c['n'],'tris',len(F),'by kind',np.bincount(fk,minlength=7).tolist(),'height %.2f'%top,'head %.3f'%((top-J[4][1]+.02)/top),'hand z %.2f'%P[:,0].max(),'atlas scale %.0f'%lo_,flush=True)
+    J=np.array([(V0[SK['joints'][SK['bones'][b]['head']]].mean(0)-[0,lo,0])*.1 for b in KEEP]); top=P[:,1].max(); print(c['n'],'tris',len(F),'by kind',np.bincount(fk,minlength=8).tolist(),'height %.2f'%top,'head %.3f'%((top-J[4][1]+.02)/top),'hand z %.2f'%P[:,0].max(),'atlas scale %.0f'%lo_,flush=True)
     return dict(n=c['n'],skirt=int('skirt' in c),P=P,N=N,UV=nuv,W=W,K=K,AO=AO,F=F,J=J,A=Image.fromarray(A,'RGBA'))
 def person(i): return make(CAST[i])
 if __name__=='__main__':

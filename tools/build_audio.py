@@ -78,7 +78,7 @@ if __name__ == "__main__":
     def song(i): # levelled once as a whole, faded where it is cut
         u, a, b = RADIO[i]; f = f"{cache}/song{i}"
         if not os.path.exists(f): d = urllib.request.urlopen(urllib.request.Request("https://opengameart.org/sites/default/files/"+u, headers={"User-Agent": "asset-build/1.0"}), timeout=120).read(); open(f, "wb").write(d)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a), "-t", str(b-a), "-i", f, "-vn", "-map_metadata", "-1", "-af", f"loudnorm=I=-18:TP=-2:LRA=9,afade=t=in:d={1.5 if a else .01},afade=t=out:st={b-a-5}:d=5", "-ar", "48000", "-ac", "2", "-c:a", "libopus", "-b:a", "64k", "-fflags", "+bitexact", f"{out}/radio{i}.ogg"], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a), "-t", str(b-a), "-i", f, "-vn", "-map_metadata", "-1", "-af", f"loudnorm=I=-18:TP=-2:LRA=9,afade=t=in:d={1.5 if a else .01},afade=t=out:st={b-a-5}:d=5", "-ar", "48000", "-ac", "2", "-c:a", "libopus", "-b:a", "48k", "-vbr", "constrained", "-fflags", "+bitexact", f"{out}/radio{i}.ogg"], check=True)
     with ThreadPoolExecutor(4) as ex: list(ex.map(song, range(len(RADIO))))
     items, raw = [], {}
     for fam, (lv, rate, takes) in SHOT.items():

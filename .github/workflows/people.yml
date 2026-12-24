@@ -1,0 +1,14 @@
+name: people
+on: { workflow_dispatch: {}, push: { paths: ['tools/build_people.py', 'tools/people_lod.mjs', '.github/workflows/people.yml'] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts && pip install -q numpy scipy pillow && mkdir -p build/mh && python tools/build_people.py build/mh && node tools/people_lod.mjs build/mh/out && mkdir build/people && cp assets/people* build/people/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: people, path: build/people, retention-days: 5 }
