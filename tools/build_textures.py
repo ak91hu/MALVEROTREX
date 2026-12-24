@@ -78,20 +78,27 @@ def leaves():
         h, w = leaf.shape[:2]; k = size/max(h, w); M = cv2.getRotationMatrix2D((w/2, h/2), math.degrees(ang), k); M[:, 2] += [x-w/2, y-h/2]; R = im.shape[0]
         t = cv2.warpAffine(leaf, M, (R, R), flags=cv2.INTER_AREA); a = t[..., 3:]; im[..., :3] = im[..., :3]*(1-a)+t[..., :3]*shade*tint*a; im[..., 3:] = np.maximum(im[..., 3:], a)
         nm[:] = nm*(1-a)+np.array([r.uniform(-.6, .6), r.uniform(-.6, .6)])*a
-    def cluster(seed, N=150, R=512):
-        im = np.zeros((R, R, 4), np.float32); nm = np.zeros((R, R, 2), np.float32)
-        for q in range(9):
-            an = q/9*2*math.pi+r.uniform(-.2, .2); p = np.array([[R/2+math.cos(an+.2*t)*t*R*.36, R/2+math.sin(an+.2*t)*t*R*.36] for t in np.linspace(0, 1, 6)]); ov = np.zeros((R, R), np.float32); cv2.polylines(ov, [np.round(p*8).astype(np.int32)], False, 1., 3, cv2.LINE_AA, 3); im[..., :3] = im[..., :3]*(1-ov[..., None])+np.array([.2, .15, .1])*ov[..., None]; im[..., 3] = np.maximum(im[..., 3], ov)
+    def cluster(seed, N=640, R=512):  # a metre and a half of crown: twigs that fork, small leaves along them, dark where the crown is deep
+        im = np.zeros((R, R, 4), np.float32); nm = np.zeros((R, R, 2), np.float32); T = []
+        def twig(x, y, an, ln, wd):
+            p = [(x, y)]
+            for _ in range(5): an += r.uniform(-.28, .28); x += math.cos(an)*ln/5; y += math.sin(an)*ln/5; p.append((x, y)); T.append((x, y, an))
+            cv2.polylines(im, [np.round(np.array(p)*8).astype(np.int32)], False, (.17, .13, .09, 1.), wd, cv2.LINE_AA, 3); return p, an
+        for q in range(11):
+            p, an = twig(R/2, R/2, q/11*2*math.pi+r.uniform(-.25, .25), R*r.uniform(.30, .43), 3)
+            for s_ in (-1, 1): twig(*p[2+(s_ > 0)], an+s_*r.uniform(.5, .9), R*r.uniform(.12, .20), 2)
         for k in range(N):
-            f = k/N; rr = (1-f*.75)*R*.40*math.sqrt(r.random()); an = r.random()*6.283; put(im, nm, L[r.integers(len(L))], R/2+rr*math.cos(an), R/2+rr*math.sin(an), r.random()*6.283, r.uniform(42, 70), .5+.6*f+r.uniform(-.08, .08), np.array([1+r.uniform(-.1, .16), 1, .85+r.uniform(-.15, .1)]))
+            f = k/N; x, y, an = T[r.integers(len(T))]; x += r.normal(0, 13); y += r.normal(0, 13); d = math.hypot(x-R/2, y-R/2)/(R*.46)
+            if d > 1: continue
+            put(im, nm, L[r.integers(len(L))], x, y, an+r.uniform(-1.3, 1.3), r.uniform(24, 40), (.26+.62*f)*(.80+.28*d)+r.uniform(-.07, .07), np.array([1+r.uniform(-.14, .14), 1, .86+r.uniform(-.16, .10)]))
         return im, nm
     A = [cluster(i) for i in range(2)]
     # whole-crown impostor: many small clusters over a trunk
     R = 512; im = np.zeros((R, R, 4), np.float32); nm = np.zeros((R, R, 2), np.float32); cv2.rectangle(im, (247, 300), (265, 511), (.23, .19, .15, 1), -1)
     for q in range(12): an = -math.pi/2+(q-5.5)*.19; cv2.line(im, (256, 330), (int(256+math.cos(an)*150), int(330+math.sin(an)*190)), (.2, .16, .12, 1), 4, cv2.LINE_AA)
-    for k in range(520):
-        f = k/520; an = r.random()*6.283; q = math.sqrt(r.random()); x = 256+math.cos(an)*q*205*(1-.12*f); y = 205+math.sin(an)*q*185*(1-.12*f)-f*10; s = A[k % 2][0]; sh = (.36+.5*f)*(1.18-.75*(y/420))
-        put(im, nm, s, x, y, r.random()*6.283, r.uniform(48, 88), sh, np.array([1, 1, .9]))
+    for k in range(700):
+        f = k/700; an = r.random()*6.283; q = math.sqrt(r.random()); x = 256+math.cos(an)*q*205*(1-.12*f); y = 205+math.sin(an)*q*185*(1-.12*f)-f*10; s = A[k % 2][0]; sh = (.40+.75*f)*(1.22-.72*(y/420))*r.uniform(.78, 1.18)
+        put(im, nm, s, x, y, r.random()*6.283, r.uniform(44, 84), sh, np.array([1, 1, .9]))
     sheet = [(a, b) for a, b in A]+[(im, nm)]
     for i, (a, b) in enumerate(sheet):  # bleed colour under transparent texels
         m_ = a[..., 3] > .4; ix = ndimage.distance_transform_edt(~m_, return_distances=False, return_indices=True); a[..., :3] = a[..., :3][ix[0], ix[1]]
