@@ -7,6 +7,7 @@ import { subGeo, wheelGeo, SKINS } from './vehicle.js';
 import { Kits } from './kit.js';
 import { KC } from './materials.js';
 import { Rig, NA, NB } from './gait.js';
+import { wires, wireMat, Signs, Grass } from './street.js';
 
 const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), p3 = V3(), s3 = V3(1, 1, 1), UP = V3(0, 1, 0), CELL = 32, E = new Float64Array(12), v3 = V3(), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const toGeo = r => { const g = new THREE.BufferGeometry(); for (const k in r) if (k !== 'index' && k !== 'lod') g.setAttribute(k, new THREE.BufferAttribute(r[k], k === 'position' ? 3 : k === 'aL' ? 1 : 4, k === 'normal')); g.setIndex(new THREE.BufferAttribute(r.index, 1)); g.computeBoundingSphere(); return g; };
@@ -43,7 +44,7 @@ export class World {
   }
   startWorker(src, D) { return new Promise(ok => { const w = this.worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); w.onmessage = ({ data: m }) => { if (m.ready) return ok(); this.pending--; this.mount(m); }; w.onerror = e => { throw new Error('worker: ' + e.message); }; w.postMessage({ city: D }); }); }
   statics() {
-    this.bs = new Blobs(this.scene, 520); this.bm = new Blobs(this.scene, 160); this.kits = new Kits(this.scene, this.city, this.Q, G.mat.kit, KC);
+    this.bs = new Blobs(this.scene, 520); this.bm = new Blobs(this.scene, 160); this.kits = new Kits(this.scene, this.city, this.Q, G.mat.kit, KC); this.kits.signs = new Signs(this.scene, 260); this.grass = new Grass(this.scene, this.Q.grass); this.wm = wireMat();
     const { city, scene, Q } = this, add = (g, m, sh = true) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = sh; scene.add(o); return o; }; this.lampX = [];
     for (const b of city.bridges) { const g = bridgeGeo(city, G.phys, b); add(g.deck, G.mat.ground).castShadow = false; add(g.parts, G.mat.prop); this.lampX.push(...g.lamps); }
     const r = riverGeo(city); add(r.water, G.mat.water, false).receiveShadow = true; add(r.quay, G.mat.prop).castShadow = false; add(landmarkGeo(city), G.mat.prop); const o = outerGeo(city); add(o.land, G.mat.prop, false);
@@ -57,9 +58,10 @@ export class World {
   stream(x, z, radius = this.Q.bRad) {
     const c = this.city, T = c.T; if (!this.order || Math.hypot(x - this.sx, z - this.sz) > 60 || radius !== this.sr) { this.sx = x; this.sz = z; this.sr = radius; this.order = []; for (let k = 0; k < c.N * c.N; k++) { const d = Math.hypot(c.x0 + (k % c.N + .5) * T - x, c.z0 + (((k / c.N) | 0) + .5) * T - z); if (d < radius) this.order.push([d, k]); else if (d > radius + 420 && this.tiles.has(k)) this.unmount(k); } this.order.sort((a, b) => a[0] - b[0]); for (const [, k] of this.order) { const t = this.tiles.get(k); if (t && t.b) this.level(k, t); } }
     while (this.pending < 2) { const n = this.order.find(([, k]) => !this.tiles.has(k)); if (!n) break; this.tiles.set(n[1], { busy: true }); this.pending++; this.worker.postMessage({ k: n[1] }); }
+    const o = this.order.find(([d, k]) => { const t = d < this.Q.lamR + 260 && this.tiles.get(k); return t && t.ok && !t.w; }); if (o) { const t = this.tiles.get(o[1]), { w, h } = wires(c, o[1]); t.w = []; if (w) { const m = new THREE.Mesh(w, this.wm); m.renderOrder = 2; t.w.push(m); } if (h) { const m = new THREE.Mesh(h, G.mat.prop); m.castShadow = m.receiveShadow = true; t.w.push(m); } this.scene.add(...t.w); }
     return this.order.reduce((a, [, k]) => a + (this.tiles.get(k)?.ok ? 1 : 0), 0) / Math.max(1, this.order.length);
   }
-  unmount(k) { const t = this.tiles.get(k); if (t.busy) return; for (const m of [t.g, t.b]) if (m) { this.scene.remove(m); m.geometry.dispose(); } this.tiles.delete(k); }
+  unmount(k) { const t = this.tiles.get(k); if (t.busy) return; for (const m of [t.g, t.b, ...(t.w || [])]) if (m) { this.scene.remove(m); m.geometry.dispose(); } this.tiles.delete(k); }
 
   // -------------------------------------------------------------- street furniture
   initProps() {
@@ -85,7 +87,7 @@ export class World {
     this.each(this.grid, x, z, Q.treeR, i => { if (!this.al[i]) return; const dx = this.px[i] - x, dz = this.pz[i] - z, d = Math.hypot(dx, dz), t = this.pt[i]; if (d > (t >= t0 ? Q.treeR : t === lamp ? Q.lamR : Q.propR) || !near(dx, dz, d)) return; const y = this.propY(i); if (!this.al[i]) return; const s = this.ps[i]; if (d < 55) { const r = t >= t0 ? .55 : Math.max(.22, (PROPS[this.T[t]].r || .3) * 1.15); this.bs.add(this.px[i], y + .025, this.pz[i], 0, r, r, r * .7, .6); } m4.compose(p3.set(this.px[i], y, this.pz[i]), q4.setFromAxisAngle(UP, -this.pa[i]), s3.set(s, s, s)); if (t >= t0) { const M = this.tm[t - t0]; let k = d < Q.detail * .55 + 14 ? 'near' : d < 60 + Q.detail ? 'mid' : 'far'; if (k === 'near' && M.near.count >= 46) k = 'mid'; if (k === 'mid' && M.mid.count >= 220) k = 'far'; if (M[k].count < M[k].instanceMatrix.count) M[k].setMatrixAt(M[k].count++, m4); if ((k !== 'far' || d < 130) && M.trunk.count < 260) M.trunk.setMatrixAt(M.trunk.count++, m4); } else { const M = this.pm[t]; if (M.n < M.cap) m4.toArray(M.a, M.n++ * 16); } }); s3.set(1, 1, 1);
     const fin = m => { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }; this.pb.flush(); for (const t of this.tm) for (const k in t) fin(t[k]);
     const S = this.pset; S.begin(); this.each(this.cgrid, x, z, Q.carR, i => { if (!this.cl[i]) return; const dx = this.cx[i] - x, dz = this.cz[i] - z, d = Math.hypot(dx, dz); if (d > Q.carR || !near(dx, dz, d)) return; { const M = G.models[KINDS[this.ck[i]]]; if (d < 95) this.bs.add(x + dx, this.city.ground(x + dx, z + dz).h + .03, z + dz, this.ca[i], M.L / 2 + .16, M.W / 2 + .2, .5, .86); } S.add(KINDS[this.ck[i]], d < Q.detail * .28 ? 0 : d < Q.detail * .45 + 20 ? 1 : 2, this.carMat(i), PAINTS[this.cc[i]], 0, 0, null, 1 + i % 15); }); S.end(); this.bs.end();
-    this.kits.refill(x, z, (dx, dz, d, cw) => d < 14 + cw || dx * fx + dz * fz > d * tan - cw);
+    this.grass.refill(this.city, x, z, near); this.kits.refill(x, z, (dx, dz, d, cw) => d < 14 + cw || dx * fx + dz * fz > d * tan - cw);
   }
   carMat(i, out = m4) { const x = this.cx[i], z = this.cz[i], a = this.ca[i], c = Math.cos(a), s = Math.sin(a), M = G.models[KINDS[this.ck[i]]], ax = M.axles[0], c0 = this.city; const hf = c0.ground(x + c * ax, z + s * ax).h, hb = c0.ground(x - c * ax, z - s * ax).h, hl = c0.ground(x + s * .7, z - c * .7).h, hr = c0.ground(x - s * .7, z + c * .7).h; e4.set(Math.atan2(hl - hr, 1.4) * .9, -a, Math.atan2(hf - hb, ax * 2), 'YZX'); return out.compose(p3.set(x, (hf + hb) / 2, z), q4.setFromEuler(e4), s3.set(1, 1, 1)); }
   initParked() { const D = this.city.D, n = this.cn = D.parked.length / 3; this.cx = new Float32Array(n); this.cz = new Float32Array(n); this.ca = new Float32Array(n); this.ck = new Uint8Array(n); this.cc = new Uint8Array(n); this.cl = new Uint8Array(n).fill(1); let i = 0; this.city.eachN(D.parked, 3, (x, z, a) => { this.cx[i] = x; this.cz[i] = z; this.ca[i] = a * Math.PI / 180 + (hash(i, 5) - .5) * .03; const h = hash(i, 1); this.ck[i] = h < .36 ? 0 : h < .68 ? 1 : h < .91 ? 2 : 3; this.cc[i] = (hash(i, 2) ** 1.3 * PAINTS.length) | 0; if (hash(i, 3) < .13) this.cl[i] = 0; i++; }); this.cgrid = this.bin(this.cx, this.cz, n); this.pset = new InstSet(this.scene, Object.fromEntries(KINDS.map(k => [k, [10, 34, this.Q.detail > 60 ? 520 : 260]]))); }
@@ -134,7 +136,7 @@ export class World {
   // -------------------------------------------------------------- pedestrians
   initPeds() {
     const Q = this.Q, n = Q.peds, L = G.people; this.rigs = L.map(h => new Rig(h.J, h.skirt)); this.peds = Array.from({ length: n }, (_, i) => ({ i, on: false, who: (i * 7 + 3) % L.length, seed: rnd(), ph: rnd(1), run: 0, scare: 0, bt: 9, from: new Float32Array(NA), last: new Float32Array(NA), px: 0, py: 0, pz: 0 })); for (const p of this.peds) p.kind = L[p.who].n[0] === 'f' ? 1 : 0;
-    const t = this.city.boneTex = new THREE.DataTexture(new Float32Array(n * NB * 12), NB * 3, n, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; G.mat.ped = G.mat.people();
+    const t = this.city.boneTex = new THREE.DataTexture(new Float32Array(n * NB * 12), NB * 3, n, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; G.mat.ped = G.mat.people(); G.mat.ped.rank = 1;
     const A = (a, c) => new THREE.BufferAttribute(a, c, true), geos = L.flatMap(h => { const base = { position: A(h.pos, 4), aN: A(h.nor, 4), uv: A(h.uv, 2), aB: A(h.bone, 4), aW: A(h.wt, 4) }; return h.idx.map(ix => { const g = new THREE.BufferGeometry(); for (const k in base) g.setAttribute(k, base[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; }); }), caps = L.flatMap((h, w) => h.idx.map(() => this.peds.filter(p => p.who === w).length || 1));
     this.pdb = new Batch(this.scene, geos, caps, G.mat.ped, [8, ['aP', 4, 0], ['aV', 3, 4]], true); let at = 0; this.pmesh = L.map(h => h.idx.map(() => this.pdb.parts[at++]));
   }

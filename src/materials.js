@@ -10,13 +10,14 @@ export const U = {
 };
 const h21 = p => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453)), h11 = p => fract(sin(p.mul(91.3458)).mul(47453.5453));
 let T, q, LAMP;
-const mcS = (uvN, l, g) => { const t = texture(T.mc, uvN).depth(int(l)); return g ? t.grad(g[0], g[1]) : t; };
-const mnS = (uvN, l, g) => { const t = texture(T.mn, uvN).depth(int(l)); return g ? t.grad(g[0], g[1]) : t; };
+const fine = () => q.up * .72; // textures one step finer than the pixel grid asks for: the frames in between average it out
+const mcS = (uvN, l, g) => { const t = texture(T.mc, uvN).depth(int(l)); return g ? t.grad(g[0].mul(fine()), g[1].mul(fine())) : t.bias(Math.log2(fine())); };
+const mnS = (uvN, l, g) => { const t = texture(T.mn, uvN).depth(int(l)); return g ? t.grad(g[0].mul(fine()), g[1].mul(fine())) : t.bias(Math.log2(fine())); };
 const noise = p => texture(T.noise, p);
 // Vertex-animated shapes report the camera's motion only; see-through ones leave the motion and normal buffers alone.
 export const still = p => Fn((_, b) => { const v = vec3(p).toVar(); if (b.needsPreviousData()) positionPrevious.assign(v); return v; })();
 export const clear = m => { if (G.q.ao) m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); else if (G.q.taa) m.mrtNode = mrt({ velocity: vec4(0) }); return m; };
-const fixed = m => { if (G.q.up < 1) m.mrtNode = mrt({ velocity: vec4(9, 9, 0, 1) }); return m; }; // never moves: the resolve pass works out its motion from the camera
+export const fixed = m => { if (G.q.up < 1) m.mrtNode = mrt({ velocity: vec4(9, 9, 0, 1) }); return m; }; // never moves: the resolve pass works out its motion from the camera
 const grads = p => [dFdx(p), dFdy(p)];
 
 // Street lamps live in a coarse light grid texture so hundreds can glow at night without real lights.
@@ -33,39 +34,43 @@ const spill = (alb, p, n) => {
 };
 // Aerial perspective applied inside every material from world position.
 export const hazeNode = () => { const v = positionWorld.sub(cameraPosition), d = length(v), s = pow(max(dot(v.div(d.max(.01)), U.sun), 0), 8); return fog(mix(U.haze, U.hazeSun, s.mul(.6)), float(1).sub(exp(d.mul(U.hazeD).negate())).clamp(0, .93)); };
+// Sunlight thrown back by the street and the houses across: it keeps the colours of a front in the shade alive.
+export const BOUNCE = uniform(.23); export const bounce = (alb, n, ao) => alb.mul(U.sunCol).mul(BOUNCE).mul(n.y.mul(-.5).add(.5).mul(.8).add(.2)).mul(ao).mul(vec3(1.04, 1, .92)).mul(U.night.oneMinus());
 const finish = m => m;
 const own = c => c.div(max(vec3(instanceColor), .002)); // three.js multiplies colorNode by instanceColor; these shaders place that colour themselves
 const std = (o = {}) => finish(new THREE.MeshStandardNodeMaterial(o));
 
 // ---------------------------------------------------------------- ground
 function groundMat() {
-  const m = std(); const L = floor(attribute('aL', 'float').add(.5)).toVarying(), l = floor(L.add(.5)), P = positionWorld, xz = P.xz;
-  const pick = a => { let e = float(a[a.length - 1]); for (let i = a.length - 2; i >= 0; i--) e = select(l.lessThan(i + .5), float(a[i]), e); return e; };
+  const m = std(), L = floor(attribute('aL', 'float').add(.5)).toVarying(), P = positionWorld, xz = P.xz, pack = surfVars(Fn(() => { // every value is stored once: left loose, the branches below would each repeat the texture reads
+  const l = floor(L.add(.5)).toVar();
+  const pick = a => { let e = float(a[a.length - 1]); for (let i = a.length - 2; i >= 0; i--) e = select(l.lessThan(i + .5), float(a[i]), e); return e.toVar(); };
   const lay = pick([0, 2, 4, 11, 9, 0, 9, 9, 3, 9]), sc = pick([.26, .5, .32, .3, .8, .26, .7, .28, .45, .5]), nstr = pick([1, 1, 1.2, 1, .5, .8, .2, .8, 1.3, .3]);
-  const N0 = noise(xz.mul(.011)), N1 = noise(xz.mul(.073)), u0 = xz.mul(sc);
-  const c0 = mcS(u0, lay), n0 = mnS(u0, lay), isRoad = l.lessThan(.5).or(l.equal(5)), isGreen = l.equal(2);
-  const lay2 = select(isGreen, float(11), select(l.equal(0), float(1), select(l.equal(1), float(2), lay))), u1 = select(l.equal(1), u0, xz.mul(select(isGreen, float(.21), float(.19)))).add(.37), lite = G.q.name === 'Low', c1 = lite ? c0 : mcS(u1, lay2), n1 = lite ? n0 : mnS(u1, lay2);
-  const w = select(l.equal(0), smoothstep(.52, .64, N0.r.mul(.65).add(N1.g.mul(.35))).mul(.85), select(isGreen, smoothstep(.56, .68, N0.g.mul(.6).add(N1.g.mul(.4))), float(0)));
-  let alb = lite ? c0.rgb : mix(c0.rgb, c1.rgb, w); const nn = lite ? n0.rgb : mix(n0.rgb, n1.rgb, w), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5);
-  alb = alb.mul(macro.mul(.55).add(1));
-  alb = select(l.equal(1), alb.mul(vec3(1.0, .965, .90)).mul(N1.a.sub(.5).mul(.22).add(1)), alb); const gpx = length(vec2(fwidth(xz.x), fwidth(xz.y))).max(.0008);
-  alb = select(isRoad, alb.mul(.82), select(isGreen, alb.mul(mix(vec3(.60, .72, .46), vec3(.80, .74, .50), smoothstep(.45, .75, N1.r.mul(.6).add(N0.a.mul(.4))))), alb));
+  const N0 = noise(xz.mul(.011)).toVar(), N1 = noise(xz.mul(.073)).toVar(), N2 = noise(xz.mul(.83)).toVar(), u0 = xz.mul(sc).toVar();
+  const c0 = mcS(u0, lay).toVar(), n0 = mnS(u0, lay).toVar(), isRoad = l.lessThan(.5).or(l.equal(5)).toVar(), isGreen = l.equal(2).toVar();
+  const lay2 = select(isGreen, float(11), select(l.equal(0), float(1), select(l.equal(1), float(2), lay))).toVar(), u1 = select(l.equal(1), u0, xz.mul(select(isGreen, float(.21), float(.19)))).add(.37).toVar(), lite = G.q.name === 'Low', c1 = lite ? c0 : mcS(u1, lay2).toVar(), n1 = lite ? n0 : mnS(u1, lay2).toVar();
+  const w = select(l.equal(0), smoothstep(.52, .64, N0.r.mul(.65).add(N1.g.mul(.35))).mul(.85), select(isGreen, smoothstep(.56, .68, N0.g.mul(.6).add(N1.g.mul(.4))), float(0))).toVar();
+  let alb = (lite ? c0.rgb : mix(c0.rgb, c1.rgb, w)).toVar(); const nn = (lite ? n0.rgb : mix(n0.rgb, n1.rgb, w)).toVar(), macro = N0.b.mul(.5).add(N1.r.mul(.5)).sub(.5).toVar();
+  alb = alb.mul(macro.mul(.30).add(1)); const near = smoothstep(26, 4, length(P.sub(cameraPosition))).toVar(), gr = mcS(xz.mul(sc.mul(3.7)).add(.31), lay).g.toVar(); alb = alb.mul(mix(float(1), gr.div(pick([.085, .172, .145, .16, .319, .085, .319, .319, .138, .319])).clamp(.3, 2.4), near.mul(.75))).toVar();
+  alb = select(l.equal(1), pow(alb, vec3(1.15)).mul(vec3(.92, .875, .80)).mul(N1.a.sub(.5).mul(.22).add(1)), alb).toVar(); const gpx = length(vec2(fwidth(xz.x), fwidth(xz.y))).max(.0008).toVar();
+  alb = select(isRoad, pow(alb, vec3(1.18)).mul(.66), select(isGreen, alb.mul(mix(vec3(.60, .72, .46), vec3(.80, .74, .50), smoothstep(.45, .75, N1.r.mul(.6).add(N0.a.mul(.4))))), alb)).toVar();
   // oil-darkened lanes and tar-sealed joints
-  const cv = N0.b.add(noise(xz.mul(.9)).a.sub(.5).mul(.006)).sub(.5), cw2 = fwidth(cv).max(.0004), tar = smoothstep(cw2.add(.0022), cw2.mul(.4).add(.0008), abs(cv)).mul(clamp(float(.003).div(cw2), 0, 1)).mul(smoothstep(.40, .55, N0.a)).mul(select(l.equal(0), float(.5), float(0))); alb = alb.mul(float(1).sub(tar));
+  const cv = N0.b.add(N2.a.sub(.5).mul(.006)).sub(.5).toVar(), cw2 = fwidth(cv).max(.0004).toVar(), tar = smoothstep(cw2.add(.0022), cw2.mul(.4).add(.0008), abs(cv)).mul(clamp(float(.003).div(cw2), 0, 1)).mul(smoothstep(.40, .55, N0.a)).mul(select(l.equal(0), float(.5), float(0))); alb = alb.mul(float(1).sub(tar)).toVar();
   // resurfaced stretches with a sealed edge, drain covers, drips
-  const rq = xz.div(12), ri = floor(rq), rh = h21(ri.add(3.1)), ra = h21(ri.add(9.7)).mul(3.1416), r0 = fract(rq).sub(.5).mul(12).sub(vec2(h21(ri.add(1.3)), h21(ri.add(5.9))).sub(.5).mul(5)), rp = vec2(r0.x.mul(cos(ra)).add(r0.y.mul(sin(ra))), r0.y.mul(cos(ra)).sub(r0.x.mul(sin(ra)))), rd = abs(rp).sub(vec2(h11(rh.mul(7.7)).mul(1.9).add(1), h11(rh.mul(3.3)).mul(.5).add(.35))), pd = max(rd.x, rd.y).add(noise(xz.mul(.47)).b.sub(.5).mul(.05)), pon = select(l.equal(0).and(rh.lessThan(.46)), float(1), float(0)), resurf = smoothstep(gpx, gpx.negate(), pd).mul(pon), seam = smoothstep(gpx.add(.012), gpx.mul(.5).add(.004), abs(pd)).mul(clamp(float(.02).div(gpx), 0, 1)).mul(pon);
-  alb = mix(alb, alb.mul(mix(vec3(.66, .67, .69), vec3(1.16, 1.15, 1.12), step(.6, h11(rh.mul(11.3))))), resurf).mul(float(1).sub(seam.mul(.6)));
-  const cq = xz.div(19), ci = floor(cq), ch = h21(ci), cp = fract(cq).sub(.5).mul(19).sub(vec2(ch.sub(.5), h21(ci.add(7.3)).sub(.5)).mul(13)), cr = length(cp), cw = gpx, lid = smoothstep(cw, cw.negate(), cr.sub(.34)).mul(select(isRoad.and(ch.lessThan(.62)), float(1), float(0))), rim = smoothstep(cw.add(.018), cw.mul(.3), abs(cr.sub(.325))).mul(lid), stud = sin(cp.x.mul(78)).mul(sin(cp.y.mul(78))).mul(clamp(float(.012).div(cw), 0, 1));
-  alb = mix(alb, vec3(.085, .080, .074).mul(stud.mul(.45).add(1)).mul(float(1).sub(rim.mul(.8))), lid); alb = alb.mul(float(1).sub(smoothstep(.95, .3, cr).mul(float(1).sub(lid)).mul(select(isRoad.and(ch.lessThan(.62)), float(.22), float(0)))));
-  const drip = smoothstep(.66, .80, noise(xz.mul(.83)).b.mul(.6).add(noise(xz.mul(.19)).r.mul(.4))).mul(select(isRoad, float(.20), select(l.equal(1), float(.10), float(0)))); alb = alb.mul(float(1).sub(drip));
-  const wear = smoothstep(.54, .74, noise(xz.mul(.61)).a.mul(.5).add(N1.a.mul(.5))), paint = select(l.equal(5), float(.93).sub(wear.mul(.55)).sub(smoothstep(.10, .03, c0.g).mul(.35)), float(0)); alb = mix(alb, vec3(.60, .60, .57), paint);
-  alb = select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.72, .70, .68)), select(l.equal(4), alb.mul(vec3(1.02, .99, .93)), alb))));
+  const rq = xz.div(12), ri = floor(rq).toVar(), rh = h21(ri.add(3.1)).toVar(), ra = h21(ri.add(9.7)).mul(3.1416).toVar(), r0 = fract(rq).sub(.5).mul(12).sub(vec2(h21(ri.add(1.3)), h21(ri.add(5.9))).sub(.5).mul(5)).toVar(), rp = vec2(r0.x.mul(cos(ra)).add(r0.y.mul(sin(ra))), r0.y.mul(cos(ra)).sub(r0.x.mul(sin(ra)))), rd = abs(rp).sub(vec2(h11(rh.mul(7.7)).mul(1.9).add(1), h11(rh.mul(3.3)).mul(.5).add(.35))), pd = max(rd.x, rd.y).add(N2.r.sub(.5).mul(.05)).toVar(), pon = select(l.equal(0).and(rh.lessThan(.46)), float(1), float(0)).toVar(), resurf = smoothstep(gpx, gpx.negate(), pd).mul(pon), seam = smoothstep(gpx.add(.012), gpx.mul(.5).add(.004), abs(pd)).mul(clamp(float(.02).div(gpx), 0, 1)).mul(pon);
+  alb = mix(alb, alb.mul(mix(vec3(.66, .67, .69), vec3(1.16, 1.15, 1.12), step(.6, h11(rh.mul(11.3))))), resurf).mul(float(1).sub(seam.mul(.6))).toVar();
+  const cq = xz.div(19), ci = floor(cq).toVar(), ch = h21(ci).toVar(), cp = fract(cq).sub(.5).mul(19).sub(vec2(ch.sub(.5), h21(ci.add(7.3)).sub(.5)).mul(13)).toVar(), cr = length(cp).toVar(), cw = gpx, lid = smoothstep(cw, cw.negate(), cr.sub(.34)).mul(select(isRoad.and(ch.lessThan(.62)), float(1), float(0))).toVar(), rim = smoothstep(cw.add(.018), cw.mul(.3), abs(cr.sub(.325))).mul(lid), stud = sin(cp.x.mul(78)).mul(sin(cp.y.mul(78))).mul(clamp(float(.012).div(cw), 0, 1));
+  alb = mix(alb, vec3(.085, .080, .074).mul(stud.mul(.45).add(1)).mul(float(1).sub(rim.mul(.8))), lid); alb = alb.mul(float(1).sub(smoothstep(.95, .3, cr).mul(float(1).sub(lid)).mul(select(isRoad.and(ch.lessThan(.62)), float(.22), float(0))))).toVar();
+  const drip = smoothstep(.66, .80, N2.b.mul(.6).add(N1.g.mul(.4))).mul(select(isRoad, float(.20), select(l.equal(1), float(.10), float(0)))).toVar(); alb = alb.mul(float(1).sub(drip)).toVar();
+  const wear = smoothstep(.54, .74, N2.g.mul(.5).add(N1.a.mul(.5))), paint = select(l.equal(5), float(.93).sub(wear.mul(.55)).sub(smoothstep(.10, .03, c0.g).mul(.35)), float(0)); alb = mix(alb, vec3(.52, .52, .49), paint).toVar();
+  alb = select(l.equal(6), vec3(.36, .35, .34), select(l.equal(9), vec3(.022), select(l.equal(7), alb.mul(vec3(.36, .35, .335)), select(l.equal(4), alb.mul(vec3(.66, .64, .59)), alb)))).toVar();
   const graze = smoothstep(.16, .03, normalize(cameraPosition.sub(P)).y).mul(U.wet.oneMinus()); // low sun along a dry street: the grain hides its own mirror
-  const rough = select(l.equal(6), float(.28), clamp(select(l.equal(1).or(isGreen), nn.b.mul(.3).add(.66), nn.b.mul(1.02)).sub(U.wet.mul(select(isRoad, float(.42), float(.2))).mul(smoothstep(.35, .7, N0.r))).sub(drip.mul(.5)).sub(lid.mul(.35)), .08, 1));
+  const rough = select(l.equal(6), float(.28), clamp(select(l.equal(1).or(isGreen), nn.b.mul(.3).add(.66), nn.b.mul(.4).add(.60)).sub(U.wet.mul(select(isRoad, float(.42), float(.2))).mul(smoothstep(.35, .7, N0.r))).sub(drip.mul(.5)).sub(lid.mul(.35)), .08, 1));
   const nx = nn.r.mul(2).sub(1).mul(nstr), nz = nn.g.mul(2).sub(1).mul(nstr), up = normalWorldGeometry, fade = smoothstep(140, 20, length(P.sub(cameraPosition)));
   const wn = normalize(up.add(vec3(nx, 0, nz).mul(fade.mul(.85).mul(abs(up.y)))));
-  m.colorNode = alb; m.roughnessNode = mix(rough, float(1), graze.mul(.85)); m.metalnessNode = select(l.equal(6), float(.9), float(0)); m.normalNode = transformNormalToView(wn);
-  m.emissiveNode = spill(alb, P, wn); m.aoNode = float(1).sub(select(l.equal(9), float(.6), float(0))).mul(canyon(P, 0)).mul(float(1).sub(skyAt(P).g.mul(.75))); m.side = THREE.FrontSide; return m;
+  return mat4x(alb, mix(rough, float(1), graze.mul(.85)), wn, select(l.equal(6), float(.9), float(0)), vec3(0), float(1).sub(select(l.equal(9), float(.6), float(0))), vec2(0)); }));
+  m.colorNode = pack.alb; m.roughnessNode = pack.rgh; m.metalnessNode = pack.met; m.normalNode = transformNormalToView(pack.wn);
+  m.emissiveNode = spill(pack.alb, P, pack.wn); m.aoNode = pack.ao.mul(canyon(P, 0)).mul(float(1).sub(skyAt(P).g.mul(.75))); m.side = THREE.FrontSide; return m;
 }
 
 // Openness to the sky: heights of the real footprints, blurred. Streets between tall houses get less skylight than squares.
@@ -129,10 +134,10 @@ Loop({ start: int(0), end: int(S), type: 'int', condition: '<' }, ({ i }) => { c
   })();
   const wallSurf = (o) => { const { alb, rgh, met, pane, nT, ao, em, sun } = o;
       const c = cell(idx), M = (kit ? select(row.greaterThan(98), float(DROP), floor(c.r.mul(255).add(.5))) : floor(c.r.mul(255).add(.5))).toVar(), uvc = vec2(float(1).sub(u.sub(col)), clamp(fv, 0, 1)).toVar(), dam = c.g, wide = kit ? row.greaterThan(98) : parapet;
-      const a = texture(T.fa, uvc).depth(int(M.min(29))).grad(gu, gv).toVar(), n = texture(T.fn, uvc).depth(int(M.min(29))).grad(gu, gv).toVar();
+      const a = texture(T.fa, uvc).depth(int(M.min(29))).grad(gu.mul(fine()), gv.mul(fine())).toVar(), n = texture(T.fn, uvc).depth(int(M.min(29))).grad(gu.mul(fine()), gv.mul(fine())).toVar();
       a.assign(select(wide, vec4(.80, .79, .76, .72), a)); n.assign(select(wide, vec4(.5, .5, 1, .5), n));
       const tint = B0.rgb, trim = mix(tint, vec3(.60, .55, .46), .55), k = a.a, tc = mix(mix(vec3(1), trim, smoothstep(.42, .70, k)), tint, smoothstep(.74, .97, k)), glass = float(1).sub(smoothstep(.02, .30, k)).toVar(); if (kit) glass.assign(glass.mul(step(.9, dot(N, WN))));
-      const pn = lite ? vec4(.5, .5, .8, 1) : mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), grain = lite ? float(1) : mcS(wp.mul(.47), 5, gW.map(g => g.mul(.47))).g.mul(.55).add(.62), gr = noise(wp.mul(vec2(.031, .009)).add(bid.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), run = noise(wp.mul(vec2(.23, .012)).add(bid.mul(.11))), soot = smoothstep(.42, .82, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.6, 0, v).mul(.42), streak = smoothstep(.52, .8, run.g).mul(.26).mul(smoothstep(1, .35, uvc.y).mul(.6).add(.4));
+      const pn = vec4(.5, .5, .8, 1).toVar(), grain = float(1).toVar(); If(dist.lessThan(lite ? 48 : 400), () => { const f = smoothstep(lite ? 48 : 400, lite ? 34 : 300, dist); pn.assign(mix(pn, mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), f)); grain.assign(mix(grain, pow(mcS(wp.mul(.47), 5, gW.map(g => g.mul(.47))).g.div(.713), 1.6), f)); }); const gr = noise(wp.mul(vec2(.031, .009)).add(bid.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), run = noise(wp.mul(vec2(.23, .012)).add(bid.mul(.11))), soot = smoothstep(.42, .82, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.6, 0, v).mul(.42), streak = smoothstep(.52, .8, run.g).mul(.26).mul(smoothstep(1, .35, uvc.y).mul(.6).add(.4));
       alb.assign(a.rgb.mul(tc).mul(float(1).sub(soot.mul(.40).add(low).add(streak).min(.8).mul(float(1).sub(glass)))).mul(gr2.g.mul(.24).add(.86)).mul(mix(grain, float(1), glass)));
       const seed = h21(vec2(idx.mul(.0137), bid.mul(.071))), lit = step(.60, seed).mul(U.night), warm = mix(vec3(1, .62, .28), vec3(.95, .84, .66), h11(seed.mul(7.1))), shop = row.lessThan(.5).and(M.greaterThan(19.5)).and(M.lessThan(22.5).or(M.greaterThan(27.5)));
       ao.assign(n.b.mul(smoothstep(-1, 6, v).mul(.3).add(.7)));
@@ -165,7 +170,7 @@ Loop({ start: int(0), end: int(S), type: 'int', condition: '<' }, ({ i }) => { c
     if (kit) wallSurf(o); else If(isWall, () => wallSurf(o)).Else(() => {
       const lay = select(kind.equal(2), float(7), select(kind.equal(3), float(8), select(kind.equal(6).or(isCore), float(6), select(kind.equal(4).or(kind.equal(8)).or(kind.equal(9)), float(9), float(5))))), s = select(kind.lessThan(3.5), float(.42), select(kind.equal(6).or(isCore), float(.55), float(.33)));
       const wallish = isInner.or(isCore), uvR = select(wallish, wp, ruv).mul(s), g = [select(wallish, gW[0], gR[0]).mul(s), select(wallish, gW[1], gR[1]).mul(s)], c = mcS(uvR, lay, g), n = mnS(uvR, lay, g), big = noise(P.xz.mul(.027).add(P.y.mul(.013)));
-      alb.assign(c.rgb.mul(big.r.mul(.5).add(.75))); rgh.assign(clamp(n.b, .3, 1)); nT.assign(vec3(n.r.mul(2).sub(1), n.g.mul(2).sub(1), 1));
+      alb.assign(c.rgb.mul(big.r.mul(.5).add(.75))); rgh.assign(clamp(n.b, select(kind.lessThan(3.5), float(.72), float(.5)), 1)); nT.assign(vec3(n.r.mul(2).sub(1), n.g.mul(2).sub(1), 1));
       alb.assign(select(kind.equal(3), alb.mul(vec3(.80, .84, .92)), alb)); alb.assign(select(kind.equal(4), alb.mul(mix(vec3(.62, .62, .63), vec3(.34, .33, .33), step(.5, h11(bid)))), alb)); alb.assign(select(kind.equal(5), mix(B0.rgb, vec3(.62, .57, .48), .5).mul(big.g.mul(.34).add(.70)).mul(noise(ruv.mul(vec2(.23, .05))).g.mul(.4).add(.72)), alb));
       const room = h21(vec2(floor(row), bid.add(floor(u.div(2))))), pap = mix(vec3(.62, .55, .42), vec3(.40, .50, .46), room); if (inner) { // rooms: papered walls with skirting, doors and pictures, boarded floors with rugs, furniture
         const yl = P.y.sub(B1.w).sub(B1.x), fr = select(yl.lessThan(0), P.y.sub(B1.w), yl.sub(floor(yl.div(B1.y)).mul(B1.y))), hx = dot(P.xz, vec2(horiz.z.negate(), horiz.x)), part = kind.equal(8).and(abs(N.y).lessThan(.5)).and(aB.w.lessThan(1.5)), stripe = mix(float(1), step(.5, fract(hx.mul(5))).mul(.16).add(.86), step(.5, h11(room.mul(5.1)))), dx = abs(hx.sub(floor(hx.div(5.3)).mul(5.3)).sub(1.3)), pi_ = floor(hx.div(2.9)), pxl = abs(hx.sub(pi_.mul(2.9)).sub(1.9)), pic = step(pxl, .34).mul(step(abs(fr.sub(1.65)), .26)).mul(step(.45, h11(pi_.add(floor(yl.div(B1.y)).mul(3.7)).mul(.31)))), door = step(dx, .45).mul(step(fr, 2.08)), frame = step(dx, .54).mul(step(fr, 2.17)).sub(door);
@@ -181,7 +186,7 @@ Loop({ start: int(0), end: int(S), type: 'int', condition: '<' }, ({ i }) => { c
     const f = smoothstep(420, 60, dist).mul(.8).add(.2), wn = normalize(N.add(tB.mul(nT.x.mul(f))).add(tU.mul(nT.y.mul(f))));
     return mat4x(alb, rgh, wn, met, em, ao, vec2(pane, sun));
   });
-  const pack = surfVars(surf); m.colorNode = pack.alb; m.roughnessNode = pack.rgh; m.metalnessNode = pack.met; m.normalNode = transformNormalToView(pack.wn); m.aoNode = pack.ao; m.emissiveNode = pack.em.add(spill(pack.alb, P, pack.wn));
+  const pack = surfVars(surf); m.colorNode = pack.alb; m.roughnessNode = pack.rgh; m.metalnessNode = pack.met; m.normalNode = transformNormalToView(pack.wn); m.aoNode = pack.ao; m.emissiveNode = pack.em.add(spill(pack.alb, P, pack.wn)).add(bounce(pack.alb, pack.wn, pack.ao).mul(float(1).sub(pack.pane)).mul(inner ? .3 : 1));
   if (!inner) { m.receivedShadowPositionNode = kit ? P.add(WN.mul(1.0)) : P.add(N.mul(select(isWall, float(1.0), float(.05)))); m.receivedShadowNode = Fn(([s]) => s.mul(pack.sun)); }
   m.setupSpecular = b => { THREE.MeshStandardNodeMaterial.prototype.setupSpecular.call(m, b); for (const c of [specularColor, specularColorBlended]) c.assign(mix(c, vec3(.11, .12, .13), pack.pane)); }; // coated double glazing mirrors the sky
   if (inner) m.side = THREE.DoubleSide; return m;
@@ -280,7 +285,7 @@ function pedMat() { // skinned people: bone matrices from a texture, one row a p
   const bones = () => { const r = [vec4(0).toVar(), vec4(0).toVar(), vec4(0).toVar()]; ['x', 'y', 'z', 'w'].forEach((c, i) => { const b = int(bi[c]).mul(3).toVar(); for (let k = 0; k < 3; k++) r[k].addAssign(textureLoad(BT, ivec2(b.add(k), row)).mul(w[i])); }); return r; };
   m.positionNode = Fn((_, b) => { const r = bones(), at4 = vec4(select(kd.equal(6).and(I.z.lessThan(.5)), vec3(0, .9, 0), p), 1), v = vec3(dot(r[0], at4), dot(r[1], at4), dot(r[2], at4)).toVar(); if (b.needsPreviousData()) positionPrevious.assign(v.sub(attribute('aV', 'vec3'))); return v; })();
   const N0 = normalize(Fn(() => { const r = bones(); return vec3(dot(r[0].xyz, n.xyz), dot(r[1].xyz, n.xyz), dot(r[2].xyz, n.xyz)); })().toVarying());
-  const c = texture(T.people, uv()).depth(int(I.y.toVarying().add(.5))), k = floor(kd.toVarying().add(.5)), is = i => k.equal(i), hair = is(3), sd = I.w.toVarying(), ao = n.w.toVarying(); m.maskNode = hair.not().or(c.a.greaterThan(.42)); m.maskShadowNode = m.maskNode;
+  const c = texture(T.people, uv()).depth(int(I.y.toVarying().add(.5))).bias(Math.log2(fine())), k = floor(kd.toVarying().add(.5)), is = i => k.equal(i), hair = is(3), sd = I.w.toVarying(), ao = n.w.toVarying(); m.maskNode = hair.not().or(c.a.greaterThan(.42)); m.maskShadowNode = m.maskNode;
   const V = normalize(cameraPosition.sub(positionWorld)), N = N0.mul(select(hair.not().and(dot(N0, V).lessThan(-.2)), float(-1), float(1)));
   const dye = vec3(h11(sd.add(.13)), h11(sd.add(.37)), h11(sd.add(.71))).sub(.5).mul(.30).add(1).mul(h11(sd.add(.91)).mul(.55).add(1.05)), fw = fwidth(uv().x), weave = noise(uv().mul(46)).a.sub(.5).mul(smoothstep(.0012, .0002, fw)).mul(.34).add(1);
   const alb = c.rgb.mul(select(is(1), dye.mul(weave), select(hair, vec3(h11(sd.add(.53)).mul(.5).add(.75)), vec3(1)))), rim = pow(float(1).sub(saturate(dot(N, V))), 3);
@@ -299,12 +304,13 @@ function waterMat() {
 export const decodeSky = c => exp(c.rgb.mul(Math.log(193))).sub(1).div(8); // log2(1+8L)/log2(193)
 export function skyMat(tex, k = 1) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }), d = normalize(positionGeometry.toVarying()), sky = uniform(k), t = texture(tex, vec2(d.z.atan(d.x).div(Math.PI * 2).add(.5), clamp(d.y.asin().div(Math.PI / 2), .004, .996))).level(0), s = max(dot(d, U.sun), 0), below = smoothstep(.0, -.06, d.y);
-  const raw = decodeSky(t), col = raw.div(raw.dot(vec3(.3, .6, .1)).mul(U.night.mul(U.night)).mul(.16).add(1)), disc = smoothstep(.99985, .99995, s).mul(24).add(pow(s, 900).mul(1.4)).mul(U.sunCol).mul(step(0, d.y)); m.colorNode = mix(mix(col, U.haze, smoothstep(.10, 0, d.y).mul(.55)).add(disc.mul(float(1).sub(U.night.mul(.96)))), U.haze, below).mul(sky); m.userData = { tex: t, k: sky }; return m;
+  const raw = decodeSky(t), col = raw.div(raw.dot(vec3(.3, .6, .1)).mul(U.night.mul(U.night)).mul(.16).add(1)), disc = smoothstep(.99985, .99995, s).mul(24).add(pow(s, 900).mul(1.4)).mul(U.sunCol).mul(step(0, d.y)); m.colorNode = mix(mix(col, U.haze, smoothstep(.10, 0, d.y).mul(.55)).add(disc.mul(float(1).sub(U.night.mul(.96)))), U.haze, below).mul(sky); m.userData = { tex: t, k: sky }; m.rank = 9; return m;
 }
 
 export function makeMaterials(tex, quality, city) {
   T = tex; q = quality; lampGrid(city); skyMap(city); U.open = openingTex();
   const M = { blob: blobMat(), ground: fixed(groundMat()), building: fixed(buildingMat(city, false)), inner: fixed(buildingMat(city, true)), kit: fixed(buildingMat(city, false, true)), car: carMat({ deform: true }), carInst: carMat({ inst: true }), carBatch: carMat({ inst: true, batch: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), people: pedMat, water: fixed(waterMat()), far: fixed(farMat()) };
+  for (const [k, n] of Object.entries({ car: 0, carInst: 0, carBatch: 1, ped: 1, kit: 2, prop: 3, bark: 3, leaf: 4, building: 5, inner: 5, ground: 6, far: 7, water: 7 })) if (M[k]) M[k].rank = n; // near things first, so what they hide is never shaded
   M.setStreet = t => { for (const m of [M.car, M.carInst, M.carBatch, M.glass]) m.envMap = t; }; return M;
 }
-export { noise as noiseNode, spill, h21, h11, mcS, mnS };
+export { noise as noiseNode, spill, canyon, h21, h11, mcS, mnS };
