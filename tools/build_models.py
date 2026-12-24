@@ -275,7 +275,7 @@ def shot(m, axles, R, tz, cam, tgt, fov, W=960, H=560, n=3000000):
 def run(k): h, b, m = pack(k, JOBS[k]()); return k, h, b, m
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True); H, B = [], []; view = {}
-    with ProcessPoolExecutor(4) as ex:
+    with ProcessPoolExecutor(2, max_tasks_per_child=1) as ex:
         for k, h, b, m in ex.map(run, JOBS): H.append(h); B.append(b); view[k] = (h, m); print(k, "verts", h["nv"], "tris", h["ni"]//3, len(b)//1024, "KB", {p[0]: p[2]//3 for p in h["parts"]}, flush=True)
     off = 0
     for h, b in zip(H, B): h["off"] = off; off += len(b)
