@@ -33,7 +33,12 @@ export const TIERS = {
   ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
 };
 
-const b64 = id => { const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
+const net = new Map();
+export async function download(ui) { // hosted build only: the assets are files next to the page instead of text inside it
+  const L = [...document.querySelectorAll('link[data-n]')], all = L.reduce((s, l) => s + +l.dataset.n, 0), mb = n => (n / 1e6).toFixed(0); if (!all) return; const stop = new AbortController(); let got = 0, t = 0;
+  await Promise.all(L.map(async l => { const res = await fetch(l.href, { signal: stop.signal }); if (!res.ok) throw new Error(l.id + ' ' + res.status); const a = new Uint8Array(+l.dataset.n), rd = res.body.getReader(); let o = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; a.set(value, o); o += value.length; got += value.length; if (!stop.signal.aborted && performance.now() - t > 50) { t = performance.now(); ui.load(got / all * .5, `Downloading the city, ${mb(got)} of ${mb(all)} MB`); } } net.set(l.id, a); l.remove(); })).catch(e => { stop.abort(); throw Object.assign(new Error('The download was interrupted. Check your connection and reload the page.', { cause: e }), { net: true }); }); ui.from = .5;
+}
+const b64 = id => { if (net.has(id)) { const a = net.get(id); net.delete(id); return a; } const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
 export async function gunzip(id) { const s = new Blob([b64(id)]).stream().pipeThrough(new DecompressionStream('gzip')); return await new Response(s).arrayBuffer(); }
 export async function image(id) { return createImageBitmap(new Blob([b64(id)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
 function pixels(img, sx, sy, sw, sh, w, h) {

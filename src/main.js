@@ -1,7 +1,7 @@
 // MALVEROTREX: start-up, main loop, camera and game rules.
 import * as THREE from 'three/webgpu';
 import earcut from 'earcut';
-import { G, TIERS, clamp, damp, lerp, rnd, wrapPi, gunzip, loadTextures, loadModels, loadPeople, V3 } from './core.js';
+import { G, TIERS, clamp, damp, lerp, rnd, wrapPi, gunzip, download, loadTextures, loadModels, loadPeople, V3 } from './core.js';
 import { City } from './city.js';
 import { makeMaterials, U, spill } from './materials.js';
 import { Physics, DT } from './physics.js';
@@ -63,7 +63,7 @@ const A = V3(), B = V3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(
 async function pickTier() { const w = args.get('q') || store.get('q', null); if (w && TIERS[w]) return w; G.auto = true; const lo = store.get('auto', null); if (lo && TIERS[lo]) return lo; let a = null; try { a = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch { /* no adapter */ } const i = a?.info || {}, s = `${i.vendor} ${i.architecture} ${i.description}`.toLowerCase(); if (!a || /swiftshader|llvmpipe|basic/.test(s) || /mobi|android|iphone/i.test(navigator.userAgent)) return 'low'; if (/intel/.test(s)) return /xe|arc|gen-12/.test(s) ? 'medium' : 'low'; return /apple|nvidia|amd/.test(s) ? 'high' : 'medium'; }
 
 async function boot() {
-  const tier = await pickTier(), Q = G.q = TIERS[tier]; await ui.load(.02, 'Warming up the renderer'); const scene = G.scene = new THREE.Scene(), cam = G.cam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .12, Q.far + 3500); scene.add(cam);
+  await download(ui); const tier = await pickTier(), Q = G.q = TIERS[tier]; await ui.load(.02, 'Warming up the renderer'); const scene = G.scene = new THREE.Scene(), cam = G.cam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .12, Q.far + 3500); scene.add(cam);
   const r = G.renderer = new THREE.WebGPURenderer({ canvas: cv, antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', forceWebGL: args.has('webgl') }); r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; let pxk = 1; const size = () => { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Math.sqrt(Q.px * pxk / (w * h))); r.setPixelRatio(d); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (G.stage?.csm?.mainFrustum) G.stage.csm.updateFrustums(); }; await r.init(); G.webgpu = !!r.backend.isWebGPUBackend; if (G.webgpu) { const be = r.backend, draw = be.draw; be.draw = function (o, info) { const m = o.object; if (!m.batch) return draw.call(this, o, info); m.isBatchedMesh = true; draw.call(this, o, info); m.isBatchedMesh = false; }; } size(); addEventListener('resize', size);
   let win = [], slow = 0; G.adapt = (ms, cpu) => { // automatic setting only: fewer pixels when the card cannot keep up, a lighter tier next time if that is not enough
     win.push([ms, cpu]); if (win.length < 150) return; const mid = k => win.map(v => v[k]).sort((a, b) => a - b)[75], m = mid(0), c = mid(1); win = []; slow = m > 21 && c < m * .8 ? slow + 1 : 0; if (slow < 2) return; slow = 0; if (pxk > .65) { pxk *= .85; size(); console.info('render scale', pxk.toFixed(2), 'median frame', m.toFixed(1), 'ms'); } else if (m > 27) { const n = { ultra: 'high', high: 'medium', medium: 'low' }[tier]; if (n) store.set('auto', n); }
@@ -91,4 +91,4 @@ function frame(dt, paused, setAcc, acc) {
   game.control(dt); acc = Math.min(acc + dt, DT * 4); while (acc >= DT) { acc -= DT; T.fixed(DT); } setAcc(acc); const al = acc / DT; for (const c of T.cars) { if (c.rest) c.ch.lerp(1); else c.ch.lerp(al); if (c.rest && c.settled && !c.vis.queue.length) continue; c.vis.update(c.ch, dt); c.settled = c.rest; } G.phys.near(P.ch.pos.x, P.ch.pos.z);
   T.update(dt); game.camera(dt); W.stream(P.ch.pos.x, P.ch.pos.z); W.update(dt, T.cars, G.cam); G.fx.update(dt, P.ch); G.audio?.update(P.ch, P.inp, dt, game.state === 'play'); if (game.state === 'play') { game.modes(dt); game.street(dt); ui.hud(game, dt); } G.stage.hurt.value = damp(G.stage.hurt.value, clamp(1 - P.hp * 2.2, 0, 1), 3, dt); G.stage.shut.value = .38 * Math.min(1, 1 / 60 / Math.max(dt, .001)); G.stage.update(P.ch.pos, P.ch.fwd); G.stage.render();
 }
-G.input = input; window.MTX = G; boot().catch(e => { console.error(e); G.error = String(e?.stack || e); $('lt').textContent = 'The game could not start: ' + (e?.message || e) + '. Try the latest Chrome or Edge.'; });
+G.input = input; window.MTX = G; boot().catch(e => { console.error(e); G.error = String(e?.stack || e); $('lt').textContent = e?.net ? e.message : 'The game could not start: ' + (e?.message || e) + '. Try the latest Chrome or Edge.'; });

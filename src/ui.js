@@ -15,7 +15,8 @@ export class UI {
     const D = this.D = { hood: 'M23 22Q46 14 69 22L70 52Q46 46 22 52Z', bumperF: 'M19 19Q20 7 46 5Q72 7 73 19Q46 9 19 19Z', wshield: 'M23 55Q46 49 69 55L64 68Q46 64 28 68Z', body: 'M28 71Q46 67 64 71V99H28Z', doorFL: 'M19 55L25 69V84H19Z', doorFR: 'M73 55L67 69V84H73Z', doorRL: 'M19 87H25V101L19 106Z', doorRR: 'M73 87H67V101L73 106Z', mirrorL: 'M17 58L9 61V67L17 65Z', mirrorR: 'M75 58L83 61V67L75 65Z', bed: 'M21 109H71V156H21Z', tailgate: 'M20 159H72V164H20Z', bumperR: 'M18 167H74Q73 173 66 173H26Q19 173 18 167Z', w0: 'M12 28H17V49H12Z', w1: 'M75 28H80V49H75Z', w2: 'M12 122H17V143H12Z', w3: 'M75 122H80V143H75Z' }; $('dmg').innerHTML = Object.entries(D).map(([k, d]) => `<path id="d_${k}" d="${d}"/>`).join(''); }
   set(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
   html(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).innerHTML = v; } }
-  load(f, t) { $('lb').style.width = (f * 100).toFixed(1) + '%'; if (t) $('lt').textContent = t; return new Promise(r => setTimeout(r, 0)); }
+  from = 0;
+  load(f, t) { $('lb').style.width = ((this.from + f * (1 - this.from)) * 100).toFixed(1) + '%'; if (t) $('lt').textContent = t; return new Promise(r => setTimeout(r, 0)); }
   show(id, on) { $(id).classList.toggle('on', on); }
   seg(id, items, cur, fn) { const e = $(id); e.innerHTML = ''; for (const [v, label, css] of items) { const b = document.createElement('button'); if (css) { b.style.background = css; b.title = label; b.setAttribute('aria-label', label); } else b.textContent = label; b.setAttribute('aria-pressed', v === cur); b.onclick = () => { for (const o of e.children) o.setAttribute('aria-pressed', o === b); fn(v); }; e.append(b); } }
   flash(id, ms) { const e = $(id); e.style.opacity = 1; clearTimeout(this['t_' + id]); this['t_' + id] = setTimeout(() => { e.style.opacity = 0; }, ms); }
