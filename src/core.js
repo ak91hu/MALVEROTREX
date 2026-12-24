@@ -11,10 +11,10 @@ export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // Quality tiers. Low is tuned for integrated graphics.
 export const TIERS = {
-  low: { name: 'Low', px: 0.56e6, tex: 512, fac: 256, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: false, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
-  medium: { name: 'Medium', px: 1.1e6, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: false, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
-  high: { name: 'High', px: 2.1e6, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
-  ultra: { name: 'Ultra', px: 3.7e6, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
+  low: { kit: 60, kitN: 20, name: 'Low', px: 0.56e6, tex: 512, fac: 256, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: false, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
+  medium: { kit: 90, kitN: 45, name: 'Medium', px: 1.1e6, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: false, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
+  high: { kit: 140, kitN: 80, name: 'High', px: 2.1e6, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
+  ultra: { kit: 190, kitN: 130, name: 'Ultra', px: 3.7e6, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
 };
 
 const b64 = id => { const s = document.getElementById(id).textContent; const b = atob(s.trim()); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); document.getElementById(id).remove(); return a; };
@@ -48,6 +48,7 @@ export async function loadTextures(q, step) {
   for (const t of [T.fa, T.fn]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const plain = async (id, srgb, rep = true, mip = true) => { const im = await image(id), w = im.width, h = im.height, d = new Uint8Array(w * h * 4); flip(pixels(im, 0, 0, w, h, w, h), w, h, d, 0, [[0, 0], [1, 1], [2, 2], [3, 3]]); im.close(); const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.anisotropy = 4; t.needsUpdate = true; return t; };
   [T.chips, T.cracks, T.water, T.leafc, T.leafa] = await Promise.all([plain('chips'), plain('cracks', false, false), plain('waterN'), plain('leafc', true, false), plain('leafa', false, false)]);
+  { const im = await image('skin'), R2 = q.tex >= 1024 ? 1024 : 512, n = 5, a = new Uint8Array(R2 * R2 * 4 * n), b = new Uint8Array(R2 * R2 * 4 * n).fill(255); for (let i = 0; i < n; i++) { const l = pixels(im, 0, i * 1024, 1024, 1024, R2, R2), r = pixels(im, 1024, i * 1024, 1024, 1024, R2, R2), o = i * R2 * R2 * 4; for (let k = 0; k < l.length; k += 4) { a[o + k] = l[k]; a[o + k + 1] = l[k + 1]; a[o + k + 2] = l[k + 2]; a[o + k + 3] = r[k]; b[o + k] = r[k + 1]; b[o + k + 1] = r[k + 2]; } } im.close(); T.skin = arrayTex(a, R2, R2, n, false, 4); T.slope = arrayTex(b, R2, R2, n, false, 4); for (const t of [T.skin, T.slope]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
   T.sky = {}; T.plain = plain; T.noise = noiseTex(); if (step) await step(1); return T;
 }
 function noiseTex() { // tileable value noise in four octave bands
@@ -57,10 +58,10 @@ function noiseTex() { // tileable value noise in four octave bands
 export async function loadModels() {
   const buf = await gunzip('models'), n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n, M = {};
   for (const h of H) {
-    let o = base + h.off; const p = new Int16Array(buf.slice(o, o + h.nv * 6)); o += h.nv * 6; const nr = new Int8Array(buf.slice(o, o + h.nv * 3)); o += h.nv * 3; const mat = new Uint8Array(buf.slice(o, o + h.nv)); o += h.nv; const part = new Uint8Array(buf.slice(o, o + h.nv)); o += h.nv; o += (4 - (h.nv * 11) % 4) % 4;
+    let o = base + h.off; const p = new Int16Array(buf.slice(o, o + h.nv * 6)); o += h.nv * 6; const nr = new Int8Array(buf.slice(o, o + h.nv * 3)); o += h.nv * 3; const mat = new Uint8Array(buf.slice(o, o + h.nv)); o += h.nv; const part = new Uint8Array(buf.slice(o, o + h.nv)); o += h.nv; const occ = new Uint8Array(buf.slice(o, o + h.nv)); o += h.nv; o += (4 - (h.nv * 12) % 4) % 4;
     const idx = h.nv > 65535 ? new Uint32Array(buf.slice(o, o + h.ni * 4)) : new Uint16Array(buf.slice(o, o + h.ni * 2)), pos = new Float32Array(h.nv * 3), nor = new Float32Array(h.nv * 3);
     for (let i = 0; i < h.nv * 3; i++) { pos[i] = p[i] * h.scale; nor[i] = nr[i] / 127; }
-    M[h.name] = { ...h, pos, nor, mat, part, idx, pid: Object.fromEntries(h.parts.map((a, i) => [a[0], i])) };
+    M[h.name] = { ...h, pos, nor, mat, part, occ, idx, pid: Object.fromEntries(h.parts.map((a, i) => [a[0], i])) };
   }
   return M;
 }

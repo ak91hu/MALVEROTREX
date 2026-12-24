@@ -1,7 +1,8 @@
 // Node materials: streets, facades with parallax and breakable cells, car paint with chips, glass, props, water, sky.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, modelWorldMatrix, mod, normalWorldGeometry, normalLocal, normalize, positionLocal, positionWorld, positionGeometry, positionPrevious, pow, reflect, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, fog, normalView, positionViewDirection, faceDirection, uv, instanceColor, log2, Loop, Break, mrt, sqrt, cross, time, screenUV, viewportDepthTexture } from 'three/tsl';
+import { Fn, If, abs, normalViewGeometry, positionView, saturate, sign, attribute, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, modelWorldMatrix, mod, normalWorldGeometry, normalLocal, normalize, positionLocal, positionWorld, positionGeometry, positionPrevious, pow, reflect, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, fog, normalView, positionViewDirection, faceDirection, uv, instanceColor, log2, Loop, Break, mrt, sqrt, cross, time, screenUV, viewportDepthTexture } from 'three/tsl';
 import { G } from './core.js';
+import { openingTex } from './kit.js';
 
 export const U = {
   sun: uniform(new THREE.Vector3(.5, .7, .4)), sunCol: uniform(new THREE.Color(1, 1, 1)), night: uniform(0), haze: uniform(new THREE.Color(.6, .7, .8)), hazeSun: uniform(new THREE.Color(1, .9, .7)), hazeD: uniform(.00022), exposure: uniform(1), t: uniform(0),
@@ -58,79 +59,118 @@ function groundMat() {
   m.emissiveNode = spill(alb, P, wn); m.aoNode = float(1).sub(select(l.equal(9), float(.6), float(0))); m.side = THREE.FrontSide; return m;
 }
 
+// Openness to the sky: heights of the real footprints, blurred. Streets between tall houses get less skylight than squares.
+let SKY, OPEN;
+export function skyMap(city) {
+  const k = 3, W = Math.ceil((city.x1 - city.x0) / k), H = Math.ceil((city.z1 - city.z0) / k), mk = () => new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true }), a = mk(), b = mk(), c = mk(); a.fillStyle = '#000'; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'lighten';
+  for (const o of city.B) { const h = Math.min(255, (o.m + o.h) * 5) | 0; a.fillStyle = `rgb(${h},255,0)`; a.beginPath(); for (const r of o.rings) { for (let i = 0; i < r.length; i += 2) a[i ? 'lineTo' : 'moveTo']((r[i] - city.x0) / k, (r[i + 1] - city.z0) / k); a.closePath(); } a.fill('evenodd'); }
+  b.filter = 'blur(4px)'; b.drawImage(a.canvas, 0, 0); c.filter = 'blur(.8px)'; c.drawImage(a.canvas, 0, 0); const p = b.getImageData(0, 0, W, H).data, q = c.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H * 2); for (let i = 0; i < W * H; i++) { d[i * 2] = p[i * 4]; d[i * 2 + 1] = q[i * 4 + 1]; }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; SKY = { t, x0: city.x0, z0: city.z0, w: W * k, h: H * k };
+}
+const skyAt = p => texture(SKY.t, p.xz.sub(vec2(SKY.x0, SKY.z0)).div(vec2(SKY.w, SKY.h))).level(0), canyon = (p, y) => exp(skyAt(p).r.mul(51).sub(float(y).mul(.8)).max(0).mul(-.062));
+
 // ---------------------------------------------------------------- buildings
-function buildingMat(city, inner) {
-  const m = std(), aA = attribute('aA', 'vec4').toVarying('vA'), aB = attribute('aB', 'vec4').toVarying('vB'), aB0 = attribute('aB', 'vec4');
-  const bld = (id, k) => { const i = int(floor(id.add(.5))).mul(2).add(k); return textureLoad(city.bldTex, ivec2(i.mod(1024), i.div(1024))); };
-  // collapse: the shell drops, shears and rattles
-  const c0 = bld(aB0.x, 0).w.sub(1).max(0).toVar(), b1 = bld(aB0.x, 1), pl = positionLocal; const jig = sin(pl.x.mul(1.7).add(pl.z.mul(2.3)).add(pl.y.mul(.9))).mul(c0).mul(1.6);
-  m.positionNode = still(vec3(pl.x.add(jig.mul(.8)), pl.y.sub(c0.mul(c0).mul(b1.x.add(b1.y.mul(b1.z)).add(12))).add(jig.mul(.4)), pl.z.add(jig.mul(-.7))));
-  const cell = i => { const k = int(i.add(.5)); return textureLoad(city.cellTex, ivec2(k.mod(2048), k.div(2048))); };
-  const P = positionWorld, N = normalWorldGeometry;
-  // shared description of the wall point, evaluated once per fragment
-  const B0 = bld(aB.x, 0).toVar(), B1 = bld(aB.x, 1).toVar(), kind = floor(aB.y.add(.5)).toVar(), isWall = kind.lessThan(.5), isInner = kind.equal(7);
-  const gh = B1.x, fh = B1.y, lv = B1.z, base = floor(aA.z.add(.5)), nb = floor(aA.w.add(.5)), v = aA.y, u = aA.x;
-  const r0 = floor(v.sub(gh).div(fh)).add(1), row = select(v.lessThan(gh), float(0), min(r0, lv.sub(1))).toVar(), fv = select(v.lessThan(gh), v.div(gh).max(0), v.sub(gh).div(fh).sub(row.sub(1))).toVar(), col = clamp(floor(u), 0, nb.sub(1)).toVar();
-  const parapet = fv.greaterThan(1).toVar();
+export const KC = uniform(new THREE.Vector3(0, 0, -1)); // centre and radius of the solid facade pieces
+const DROP = 30; // module of the bracket row under the eaves
+function buildingMat(city, inner, kit) {
+  const m = std(), lite = q.name === 'Low', cell = i => { const k = int(i.add(.5)); return textureLoad(city.cellTex, ivec2(k.mod(2048), k.div(2048))); }, bld = (id, k) => { const i = int(floor(id.add(.5))).mul(2).add(k); return textureLoad(city.bldTex, ivec2(i.mod(1024), i.div(1024))); };
+  const fall = (pl, id) => { const c0 = bld(id, 0).w.sub(1).max(0).toVar(), b1 = bld(id, 1), jig = sin(pl.x.mul(1.7).add(pl.z.mul(2.3)).add(pl.y.mul(.9))).mul(c0).mul(1.6); return vec3(pl.x.add(jig.mul(.8)), pl.y.sub(c0.mul(c0).mul(b1.x.add(b1.y.mul(b1.z)).add(12))).add(jig.mul(.4)), pl.z.add(jig.mul(-.7))); }; // collapse: the shell drops, shears and rattles
+  const P = positionWorld, up = vec3(0, 1, 0), dist = length(P.sub(cameraPosition));
+  let bid, N, WN, R, kind, isWall, isInner, idx, col, row, u, v, fv, cw, eave, code, B0, B1, aA, aB, geoN, depth, beside;
+  if (kit) {
+    const A = attribute('iA', 'vec4'), I = attribute('iB', 'vec4'), Q = attribute('iC', 'vec4'), pg = attribute('position', 'vec3'), kM = attribute('kM', 'vec4'), w = length(I.xy), r2 = I.xy.div(w), n2 = vec2(r2.y.negate(), r2.x);
+    const ctr = A.xz.add(I.xy.mul(.5)), s = smoothstep(KC.z, KC.z.mul(.82), length(ctr.sub(KC.xy))), d = pg.z.mul(s), X = pg.x.mul(w).add(select(kM.y.greaterThan(.5), d.mul(Q.y), select(kM.y.lessThan(-.5), d.mul(Q.x).negate(), float(0)))), rnd = fract(sin(I.w.mul(.7131).add(kM.z.mul(37.7))).mul(4375.85));
+    const odds = select(kM.z.lessThan(.5), float(1), select(kM.z.lessThan(1.5), float(.07), select(kM.z.lessThan(2.5), float(.16), select(kM.z.lessThan(3.5), float(.42), float(.22))))), show = cell(I.w).g.lessThan(.3).and(rnd.lessThan(odds)), q0 = vec3(A.x.add(r2.x.mul(X)).add(n2.x.mul(d)), A.y.add(pg.y.mul(I.z)), A.z.add(r2.y.mul(X)).add(n2.y.mul(d)));
+    m.positionNode = still(fall(select(show, q0, A.xyz), A.w)); const na = attribute('normal', 'vec4').xyz; geoN = varying(vec3(r2.x.mul(na.x).add(n2.x.mul(na.z)), na.y, r2.y.mul(na.x).add(n2.y.mul(na.z))));
+    const k1 = varying(vec4(A.w, I.w, Q.z, Q.w)), k2 = varying(vec4(attribute('kU', 'vec2'), d, w)), k3 = varying(vec4(kM.x, attribute('iD', 'vec4').x, r2)); code = floor(k3.x.add(.5)); depth = k2.z; bid = floor(k1.x.add(.5)); idx = floor(k1.y.add(.5)); row = floor(k1.z.add(.5)); cw = k2.w; R = vec3(k3.z, 0, k3.w); WN = vec3(k3.w.negate(), 0, k3.z); N = normalize(geoN); eave = k1.w; B0 = bld(bid, 0).toVar(); B1 = bld(bid, 1).toVar(); fv = k2.y; u = float(1).sub(k2.x); col = float(0); v = P.y.sub(B1.w); kind = float(0); isWall = null; beside = floor(k3.y.add(.5));
+  } else {
+    aA = attribute('aA', 'vec4').toVarying('vA'); aB = attribute('aB', 'vec4').toVarying('vB'); m.positionNode = still(fall(positionLocal, attribute('aB', 'vec4').x)); bid = aB.x; B0 = bld(bid, 0).toVar(); B1 = bld(bid, 1).toVar(); kind = floor(aB.y.add(.5)).toVar(); isWall = kind.lessThan(.5); isInner = kind.equal(7); N = WN = normalWorldGeometry; R = normalize(vec3(N.z, 0, N.x.negate()).add(vec3(1e-5, 0, 0))); u = aA.x; v = aA.y; cw = aB.z; eave = aB.w; depth = float(0); beside = floor(aA.w.add(.5));
+    const gh = B1.x, fh = B1.y, lv = B1.z, r0 = floor(v.sub(gh).div(fh)).add(1); row = select(v.lessThan(gh), float(0), min(r0, lv.sub(1))).toVar(); fv = select(v.lessThan(gh), v.div(gh).max(0), v.sub(gh).div(fh).sub(row.sub(1))).toVar(); col = clamp(floor(u), 0, floor(aA.w.add(.5)).sub(1)).toVar(); idx = floor(aA.z.add(.5)).add(row.mul(floor(aA.w.add(.5)))).add(col);
+  }
+  const chh = select(row.lessThan(.5), B1.x, B1.y), parapet = kit ? null : fv.greaterThan(1).toVar(), top = B1.x.add(B1.y.mul(B1.z.sub(1))).add(.7);
   // damage field: bilinear over the neighbouring cells, roughened with noise so holes tear along the brick
-  const hole = Fn(() => {
-    const f = float(0).toVar(); If(B0.w.greaterThan(.5).and(isWall.or(isInner)), () => {
+  const hole = kit ? float(0) : Fn(() => {
+    const f = float(0).toVar(), nb = floor(aA.w.add(.5)), lv = B1.z, base = floor(aA.z.add(.5)); If(B0.w.greaterThan(.5).and(isWall.or(isInner)), () => {
       const pu = u.sub(.5), pr = row.add(min(fv, .999)).sub(.5), iu = floor(pu), ir = floor(pr), au = pu.sub(iu), ar = pr.sub(ir);
       const g = (i, j) => { const c = clamp(iu.add(i), 0, nb.sub(1)), r = clamp(ir.add(j), 0, lv.sub(1)); return cell(base.add(r.mul(nb)).add(c)).g; };
       const s = a => a.mul(a).mul(float(3).sub(a.mul(2))), b = mix(mix(g(0, 0), g(1, 0), s(au)), mix(g(0, 1), g(1, 1), s(au)), s(ar));
       const wp = vec2(u.mul(aB.z), v), n = noise(wp.mul(.11)).level(0).b.sub(.5).mul(.55).add(noise(floor(wp.mul(vec2(4, 13))).div(vec2(4, 13)).mul(.37)).level(0).a.sub(.5).mul(.34)); f.assign(b.add(n.mul(smoothstep(.02, .3, b))));
     }); return f;
   })().toVar();
-  m.maskNode = hole.lessThan(.5); m.maskShadowNode = hole.lessThan(.5);
-  const dist = length(P.sub(cameraPosition)), up = vec3(0, 1, 0), R = normalize(vec3(N.z, 0, N.x.negate()).add(vec3(1e-5, 0, 0)));
-  const gu = vec2(dFdx(u).negate(), dFdx(v).div(select(row.lessThan(.5), gh, fh))), gv = vec2(dFdy(u).negate(), dFdy(v).div(select(row.lessThan(.5), gh, fh)));
-  const wp = vec2(u.mul(aB.z), v), gW = [dFdx(wp), dFdy(wp)];
+  if (!kit) { // where solid pieces stand, the flat wall opens up behind them
+    const open = Fn(() => {
+      const o = float(0).toVar(); if (inner) return o; If(isWall.and(fv.lessThan(1)).and(v.greaterThan(0)), () => { const x = float(1).sub(u.sub(col)), ctr = P.xz.add(R.xz.mul(float(.5).sub(x).mul(cw))); If(length(ctr.sub(KC.xy)).lessThan(KC.z.sub(.05)), () => { const c = cell(idx); If(c.g.lessThan(.3), () => { const M = int(c.r.mul(255).add(.5)), a = textureLoad(U.open, ivec2(M, 0)), b = textureLoad(U.open, ivec2(M, 1)); If(b.w.greaterThan(.5), () => { const X = abs(x.sub(.5)).mul(3.3), Y = fv.mul(b.z), bx = max(max(X.sub(a.y), a.x.sub(X)), max(Y.sub(a.w), a.z.sub(Y))), cy = a.w.sub(b.y), ar = length(vec2(X.sub(b.x), Y.sub(cy))).sub(b.y); o.assign(step(select(b.x.greaterThan(-.5).and(Y.greaterThan(cy)), ar, bx), -.004)); }); }); }); });
+      return o;
+    })(); m.maskNode = hole.lessThan(.5).and(open.lessThan(.5)); m.maskShadowNode = hole.lessThan(.5);
+  }
+  const gu = vec2(dFdx(u).negate(), kit ? dFdx(fv) : dFdx(v).div(chh)), gv = vec2(dFdy(u).negate(), kit ? dFdy(fv) : dFdy(v).div(chh)), wp = kit ? vec2(dot(P.xz, R.xz), v) : vec2(u.mul(cw), v), gW = [dFdx(wp), dFdy(wp)], mipF = log2(max(length(gu), length(gv)).mul(q.fac)).max(0);
   const horiz = normalize(vec3(N.x, 0, N.z).add(vec3(1e-4, 0, 0))), flat = N.y.greaterThan(.97), ruv = select(flat, P.xz, vec2(dot(P.xz, vec2(horiz.z.negate(), horiz.x)), select(abs(N.y).lessThan(.3), P.y, dot(P.xz, horiz.xz).div(N.y.max(.2)).negate()))), gR = [dFdx(ruv), dFdy(ruv)];
-  const surf = Fn(() => {
-    const alb = vec3(.5).toVar(), rgh = float(.85).toVar(), met = float(0).toVar(), pane = float(0).toVar(), nT = vec3(0, 0, 1).toVar(), ao = float(1).toVar(), em = vec3(0).toVar(), tB = R.toVar(), tU = up.toVar();
-    If(isWall, () => {
-      const idx = base.add(row.mul(nb)).add(col), c = cell(idx), M = floor(c.r.mul(255).add(.5)).toVar(), uvc = vec2(float(1).sub(u.sub(col)), clamp(fv, 0, 1)).toVar(); const dam = c.g;
-      const cw = aB.z, chh = select(row.lessThan(.5), gh, fh);
-      if (q.relief) { // step into the height map near the camera
-        const V = normalize(cameraPosition.sub(P)), vt = vec3(dot(V, R), V.y, dot(V, N).max(.18)), D = vt.xy.div(vt.z).mul(vec2(float(1).div(cw), float(1).div(chh))), near = smoothstep(q.name === 'Ultra' ? 95 : 70, 30, dist);
-        If(near.greaterThan(.01).and(parapet.not()), () => { const st = int(q.name === 'Ultra' ? 14 : 9), hh = float(.18).toVar(), p = uvc.add(D.mul(hh)).toVar(), dh = float(.58).div(float(st)); Loop({ start: int(0), end: st, type: 'int', condition: '<' }, () => { const hs = texture(T.fn, clamp(p, .003, .997)).depth(int(M)).grad(gu, gv).a.sub(.5).mul(.8); If(hs.greaterThan(hh), () => { Break(); }); hh.subAssign(dh); p.assign(uvc.add(D.mul(hh))); }); uvc.assign(clamp(mix(uvc, p, near), .003, .997)); });
-      }
-      const a = texture(T.fa, uvc).depth(int(M)).grad(gu, gv).toVar(), n = texture(T.fn, uvc).depth(int(M)).grad(gu, gv).toVar();
-      a.assign(select(parapet, vec4(.80, .79, .76, 1), a)); n.assign(select(parapet, vec4(.5, .5, 1, .5), n));
-      const tint = B0.rgb, trim = mix(tint, vec3(.68, .64, .55), .55), k = a.a, tc = mix(mix(vec3(1), trim, smoothstep(.42, .70, k)), tint, smoothstep(.74, .97, k)), glass = float(1).sub(smoothstep(.02, .30, k));
-      const pn = q.name === 'Low' ? vec4(.5, .5, .8, 1) : mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), gr = noise(wp.mul(vec2(.031, .009)).add(aB.x.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), soot = smoothstep(.45, .85, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.2, 0, v).mul(.35);
-      alb.assign(a.rgb.mul(tc).mul(float(1).sub(soot.mul(.34).add(low).mul(float(1).sub(glass)))).mul(gr2.g.mul(.24).add(.88)));
-      const seed = h21(vec2(idx.mul(.0137), aB.x.mul(.071))), lit = step(.60, seed).mul(U.night), warm = mix(vec3(1, .62, .28), vec3(.95, .84, .66), h11(seed.mul(7.1))), shop = row.lessThan(.5).and(M.greaterThan(19.5)).and(M.lessThan(22.5).or(M.greaterThan(27.5)));
-      em.assign(a.rgb.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(1.25).mul(uvc.y.mul(.9).add(.35)).add(.12)), warm.mul(lit.mul(seed.mul(1.6)).mul(row.greaterThan(.5).select(1, .25)))))); 
-      alb.assign(mix(alb, alb.mul(.32), glass)); rgh.assign(mix(clamp(pn.b.mul(.3).add(.62), 0, 1), .045, glass)); met.assign(0); pane.assign(glass);
-      nT.assign(vec3(n.r.mul(2).sub(1).add(pn.r.sub(.5).mul(.35).mul(float(1).sub(glass))), n.g.mul(2).sub(1).add(pn.g.sub(.5).mul(.35).mul(float(1).sub(glass))), 1)); const fl = noise(wp.mul(.07)).rg.sub(.5).mul(.05); nT.xy.assign(mix(nT.xy, fl.add(h11(idx).sub(.5).mul(.02)), glass));
-      If(M.equal(14), () => { // bare fire walls: plaster coming away from brick, no repeat
-        const e = smoothstep(.555, .60, noise(wp.mul(.037).add(aB.x.mul(.13))).b.mul(.62).add(noise(wp.mul(.19)).g.mul(.38))), bc = mcS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), bn = mnS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), pc = mcS(wp.mul(.31), 5, gW.map(g => g.mul(.31))), run = noise(vec2(wp.x.mul(.21), wp.y.mul(.011))).r.mul(.45).add(.72); alb.assign(mix(mix(tint, vec3(.42, .39, .34), .6).mul(pc.rgb).mul(1.25), bc.rgb.mul(.82), e).mul(run).mul(float(1).sub(low))); nT.assign(mix(vec3(pn.r.mul(2).sub(1), pn.g.mul(2).sub(1), 1), vec3(bn.r.mul(2).sub(1), bn.g.mul(2).sub(1), 1), e)); rgh.assign(.93); em.assign(vec3(0)); pane.assign(0); });
-      ao.assign(n.b.mul(smoothstep(-1, 13, v).mul(.45).add(.55)));
-      If(B0.w.greaterThan(.5), () => { // plaster shed around the holes, cracks in shaken bays, broken panes
+  // the sun's path across the sculpted front: ledges, reveals, the balcony above and the eaves all throw a shadow
+  const sunlight = (uvc, M, d0) => Fn(() => {
+    const s = float(1).toVar(), Ln = dot(U.sun, WN); If(Ln.greaterThan(.015).and(dist.lessThan(lite ? 130 : 260)), () => {
+      const base = float(d0).toVar(), n = max(Ln, .12), dir = vec2(dot(U.sun, R).div(cw), U.sun.y.div(chh)).div(n).toVar(), D = float(.27).sub(base).max(.02).toVar(), S = lite ? 6 : q.name === 'Medium' ? 9 : 13, oc = float(0).toVar(), lod = mipF.add(.3).toVar();
+Loop({ start: int(0), end: int(S), type: 'int', condition: '<' }, ({ i }) => { const t = D.mul(float(i).add(.35).div(S)).toVar(), p = uvc.add(dir.mul(t)), h = texture(T.fn, clamp(p, .003, .997)).depth(int(M)).level(lod).a.sub(.5).mul(.8); oc.assign(max(oc, h.sub(base).sub(t).sub(.012).div(t.mul(.10).add(.018)))); });
+      const Y = uvc.y.mul(chh), tb = chh.sub(.15).sub(Y).div(U.sun.y.max(.05)), xb = uvc.x.add(dir.x.mul(n).mul(tb)), above = cell(idx.add(beside)).r.mul(255); If(above.greaterThan(5.5).and(above.lessThan(6.5)).and(row.lessThan(B1.z.sub(1.5))), () => { oc.assign(max(oc, smoothstep(1.0, .9, d0.add(tb.mul(Ln))).mul(smoothstep(.02, .06, xb)).mul(smoothstep(.98, .94, xb)))); });
+      const te = top.sub(.35).sub(v).div(U.sun.y.max(.05)), over = d0.add(te.mul(Ln)); oc.assign(max(oc, smoothstep(eave.mul(1.04), eave.mul(.90), over).mul(step(.1, eave)).mul(smoothstep(.0, .12, top.sub(v)))));
+      s.assign(float(1).sub(clamp(oc, 0, 1)));
+    }); return s;
+  })();
+  const wallSurf = (o) => { const { alb, rgh, met, pane, nT, ao, em, sun } = o;
+      const c = cell(idx), M = (kit ? select(row.greaterThan(98), float(DROP), floor(c.r.mul(255).add(.5))) : floor(c.r.mul(255).add(.5))).toVar(), uvc = vec2(float(1).sub(u.sub(col)), clamp(fv, 0, 1)).toVar(), dam = c.g, wide = kit ? row.greaterThan(98) : parapet;
+      const a = texture(T.fa, uvc).depth(int(M.min(29))).grad(gu, gv).toVar(), n = texture(T.fn, uvc).depth(int(M.min(29))).grad(gu, gv).toVar();
+      a.assign(select(wide, vec4(.80, .79, .76, .72), a)); n.assign(select(wide, vec4(.5, .5, 1, .5), n));
+      const tint = B0.rgb, trim = mix(tint, vec3(.60, .55, .46), .55), k = a.a, tc = mix(mix(vec3(1), trim, smoothstep(.42, .70, k)), tint, smoothstep(.74, .97, k)), glass = float(1).sub(smoothstep(.02, .30, k)).toVar(); if (kit) glass.assign(glass.mul(step(.9, dot(N, WN))));
+      const pn = lite ? vec4(.5, .5, .8, 1) : mnS(wp.mul(.4), 5, gW.map(g => g.mul(.4))), grain = lite ? float(1) : mcS(wp.mul(.47), 5, gW.map(g => g.mul(.47))).g.mul(.55).add(.62), gr = noise(wp.mul(vec2(.031, .009)).add(bid.mul(.37))), gr2 = noise(P.xz.mul(.02).add(P.y.mul(.031))), run = noise(wp.mul(vec2(.23, .012)).add(bid.mul(.11))), soot = smoothstep(.42, .82, gr.b.mul(.6).add(gr2.r.mul(.4))), low = smoothstep(2.6, 0, v).mul(.42), streak = smoothstep(.52, .8, run.g).mul(.26).mul(smoothstep(1, .35, uvc.y).mul(.6).add(.4));
+      alb.assign(a.rgb.mul(tc).mul(float(1).sub(soot.mul(.40).add(low).add(streak).min(.8).mul(float(1).sub(glass)))).mul(gr2.g.mul(.24).add(.86)).mul(mix(grain, float(1), glass)));
+      const seed = h21(vec2(idx.mul(.0137), bid.mul(.071))), lit = step(.60, seed).mul(U.night), warm = mix(vec3(1, .62, .28), vec3(.95, .84, .66), h11(seed.mul(7.1))), shop = row.lessThan(.5).and(M.greaterThan(19.5)).and(M.lessThan(22.5).or(M.greaterThan(27.5)));
+      ao.assign(n.b.mul(smoothstep(-1, 6, v).mul(.3).add(.7)));
+      // rooms behind the panes: the view ray runs on to the side walls, ceiling or back wall
+      const V = normalize(P.sub(cameraPosition)), vz = dot(V, WN).negate().max(.12), sh = vec2(dot(V, R), V.y).div(vz), room = vec3(0).toVar(), cloth = float(0).toVar();
+      If(glass.greaterThan(.02).and(dist.lessThan(lite ? 70 : 150)), () => {
+        const px = uvc.x.mul(cw), py = uvc.y.mul(chh), deep = select(shop, float(2.6), float(4.2)), tx = select(sh.x.greaterThan(0), cw.sub(px), px).div(abs(sh.x).max(.001)), ty = select(sh.y.greaterThan(0), chh.sub(.12).sub(py).max(0), py).div(abs(sh.y).max(.001)), tz = min(deep, min(tx, ty)).toVar(), hx = px.add(sh.x.mul(tz)), hy = py.add(sh.y.mul(tz)), paper = mix(vec3(.46, .38, .26), vec3(.30, .36, .34), h11(seed.mul(3.7))), isC = ty.lessThan(min(tx, deep)).and(sh.y.greaterThan(0)), isF = ty.lessThan(min(tx, deep)).and(sh.y.lessThan(0)), back = deep.lessThan(min(tx, ty));
+        const pic = step(abs(hx.sub(cw.mul(.5))), .42).mul(step(abs(hy.sub(1.75)), .32)).mul(select(back, float(1), float(0))), shelf = step(.10, fract(hy.mul(2.4))).mul(noise(vec2(hx.mul(.9), floor(hy.mul(2.4)).mul(.17).add(seed))).a);
+        room.assign(select(isC, vec3(.62), select(isF, vec3(.16, .10, .06), select(shop, mix(vec3(.10, .07, .05), vec3(.55, .36, .20), shelf), paper))).mul(exp(tz.mul(-.42)))); room.assign(mix(room, vec3(.10, .07, .05).add(noise(vec2(hx, hy).mul(.4)).rgb.mul(.3)), pic.mul(.8).mul(select(shop, float(0), float(1)))));
+        const own_ = a.rgb.dot(vec3(.333)); cloth.assign(smoothstep(.10, .17, own_).mul(select(shop, float(.85), select(seed.lessThan(.38), float(0), float(1))))); const blind = step(.72, h11(seed.mul(19.3))).mul(step(mix(float(.35), float(.8), h11(seed.mul(5.3))), uvc.y)).mul(select(shop.or(row.lessThan(.5)), float(0), float(1))); cloth.assign(max(cloth, blind)); room.assign(mix(room.mul(.62), mix(a.rgb.mul(.8), vec3(.50, .47, .40).mul(fract(uvc.y.mul(46)).mul(.45).add(.6)), blind), cloth));
+      }).Else(() => { room.assign(a.rgb.mul(.45)); });
+      em.assign(room.mul(glass).mul(select(shop, vec3(1, .86, .62).mul(U.night.mul(1.9).add(.32)), warm.mul(lit.mul(seed.mul(1.6).add(.5)).mul(row.greaterThan(.5).select(1, .25))))));
+      alb.assign(mix(alb, room.mul(.75), glass)); rgh.assign(mix(clamp(pn.b.mul(.3).add(.66), 0, 1), .035, glass)); met.assign(0); pane.assign(glass);
+      nT.assign(vec3(n.r.mul(2).sub(1).mul(1.25).add(pn.r.sub(.5).mul(.55).mul(float(1).sub(glass))), n.g.mul(2).sub(1).mul(1.25).add(pn.g.sub(.5).mul(.55).mul(float(1).sub(glass))), 1)); const half = floor(uvc.x.mul(2)); nT.xy.assign(mix(nT.xy, vec2(h11(idx.add(half.mul(.37))).sub(.5).mul(.016), h11(idx.mul(1.3).add(half)).sub(.5).mul(.012)), glass)); // each sash hangs a hair out of true
+      If(M.equal(14).and(wide.not()), () => { // bare fire walls: plaster coming away from brick, no repeat
+        const e = smoothstep(.555, .60, noise(wp.mul(.037).add(bid.mul(.13))).b.mul(.62).add(noise(wp.mul(.19)).g.mul(.38))), bc = mcS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), bn = mnS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), pc = mcS(wp.mul(.31), 5, gW.map(g => g.mul(.31))), rn = noise(vec2(wp.x.mul(.21), wp.y.mul(.011))).r.mul(.45).add(.72); alb.assign(mix(mix(tint, vec3(.42, .39, .34), .6).mul(pc.rgb).mul(1.25), bc.rgb.mul(.82), e).mul(rn).mul(float(1).sub(low))); nT.assign(mix(vec3(pn.r.mul(2).sub(1), pn.g.mul(2).sub(1), 1), vec3(bn.r.mul(2).sub(1), bn.g.mul(2).sub(1), 1), e)); rgh.assign(.93); em.assign(vec3(0)); pane.assign(0); });
+      if (!kit) If(B0.w.greaterThan(.5), () => { // plaster shed around the holes, cracks in shaken bays, broken panes
         const e = smoothstep(.16, .24, hole).max(smoothstep(.30, .5, dam.mul(noise(wp.mul(.23)).level(0).b)).mul(.9)), bc = mcS(wp.mul(.55), 6, gW.map(g => g.mul(.55))), bn = mnS(wp.mul(.55), 6, gW.map(g => g.mul(.55)));
         alb.assign(mix(alb, bc.rgb.mul(.85), e)); nT.assign(mix(nT, vec3(bn.r.mul(2).sub(1), bn.g.mul(2).sub(1), 1), e)); rgh.assign(mix(rgh, .93, e)); em.mulAssign(float(1).sub(e)); const br = step(.25, dam).mul(glass); alb.assign(mix(alb, vec3(.012), br)); pane.mulAssign(float(1).sub(max(br, e))); rgh.assign(mix(rgh, .9, br)); alb.mulAssign(float(1).sub(smoothstep(.40, .5, hole).mul(.55)));
       });
-    }).Else(() => {
+      if (kit) { nT.xy.mulAssign(step(.9, dot(N, WN))); ao.assign(mix(ao, float(1), step(.03, depth).mul(.7))); ao.mulAssign(smoothstep(-1.3, 0, depth).mul(.75).add(.25)); If(code.greaterThan(1.5), () => { // ironwork, awnings, flower boxes, zinc, plastic casings, sign boards
+        const s1 = h11(idx.mul(.317)), cl = select(s1.lessThan(.25), vec3(.42, .03, .025), select(s1.lessThan(.5), vec3(.02, .15, .09), select(s1.lessThan(.75), vec3(.03, .07, .20), vec3(.50, .22, .03)))), str = step(.5, fract(uvc.x.mul(9))), bl = h11(floor(P.x.mul(5)).add(floor(P.z.mul(5)).mul(1.7)));
+        alb.assign(select(code.equal(2), vec3(.022, .024, .025), select(code.equal(3), mix(cl, vec3(.70, .66, .56), str.mul(step(.4, h11(s1.mul(9.1))))).mul(gr.b.mul(.3).add(.75)), select(code.equal(5), mix(vec3(.03, .08, .015), vec3(.09, .17, .03), gr2.a), select(code.equal(6), vec3(.32, .33, .34).mul(gr.b.mul(.5).add(.6)), select(code.equal(7), vec3(.62, .62, .58).mul(gr.b.mul(.5).add(.6)), select(code.equal(8), select(bl.lessThan(.5), vec3(.60, .03, .05), select(bl.lessThan(.8), vec3(.65, .10, .28), vec3(.75, .70, .62))), cl.mul(.8))))))));
+        rgh.assign(select(code.equal(2), float(.42), select(code.equal(6), float(.45), select(code.equal(7), float(.4), float(.85))))); met.assign(select(code.equal(6), float(.6), float(0))); pane.assign(0); em.assign(select(code.equal(3), alb.mul(.10).mul(U.sunCol), vec3(0)).mul(float(1).sub(U.night))); nT.assign(vec3(0, 0, 1)); ao.assign(select(code.equal(3).and(N.y.lessThan(-.1)), float(.55), float(1)));
+      }); }
+      sun.assign(sunlight(uvc, select(wide, float(14), M), kit ? depth.add(.012) : select(wide, float(.02), n.a.sub(.5).mul(.8).add(.012)))); ao.mulAssign(canyon(P.add(WN.mul(5)), v));
+  };
+  const surf = Fn(() => {
+    const alb = vec3(.5).toVar(), rgh = float(.85).toVar(), met = float(0).toVar(), pane = float(0).toVar(), nT = vec3(0, 0, 1).toVar(), ao = float(1).toVar(), em = vec3(0).toVar(), sun = float(1).toVar(), tB = vec3(R).toVar(), tU = up.toVar(), o = { alb, rgh, met, pane, nT, ao, em, sun };
+    if (kit) wallSurf(o); else If(isWall, () => wallSurf(o)).Else(() => {
       const lay = select(kind.equal(2), float(7), select(kind.equal(3), float(8), select(kind.equal(6), float(6), select(kind.equal(4).or(kind.equal(8)).or(kind.equal(9)), float(9), float(5))))), s = select(kind.lessThan(3.5), float(.42), select(kind.equal(6), float(.55), float(.33)));
       const uvR = select(isInner, wp, ruv).mul(s), g = [select(isInner, gW[0], gR[0]).mul(s), select(isInner, gW[1], gR[1]).mul(s)], c = mcS(uvR, lay, g), n = mnS(uvR, lay, g), big = noise(P.xz.mul(.027).add(P.y.mul(.013)));
       alb.assign(c.rgb.mul(big.r.mul(.5).add(.75))); rgh.assign(clamp(n.b, .3, 1)); nT.assign(vec3(n.r.mul(2).sub(1), n.g.mul(2).sub(1), 1));
-      alb.assign(select(kind.equal(3), alb.mul(vec3(.80, .84, .92)), alb)); alb.assign(select(kind.equal(4), alb.mul(mix(vec3(.62, .62, .63), vec3(.34, .33, .33), step(.5, h11(aB.x)))), alb)); alb.assign(select(kind.equal(5), mix(B0.rgb, vec3(.70, .66, .57), .5).mul(big.g.mul(.3).add(.78)), alb));
-      const room = h21(vec2(floor(row), aB.x.add(floor(u.div(2))))), pap = mix(vec3(.62, .55, .42), vec3(.40, .50, .46), room); alb.assign(select(isInner, pap.mul(c.rgb).mul(1.15), alb)); alb.assign(select(kind.equal(8), mix(alb.mul(vec3(.62, .52, .42)), pap.mul(.8), aB.w), alb));
-      alb.assign(select(kind.equal(10), vec3(.17, .36, .29).mul(big.g.mul(.7).add(.6)), alb)); const gold = kind.equal(11); alb.assign(select(gold, vec3(.95, .66, .26), alb)); met.assign(select(gold, float(1), float(0))); rgh.assign(select(gold, float(.28), rgh));
-      ao.assign(select(isInner.or(kind.equal(8)), float(.34), float(1))); tB.assign(select(isInner, R, vec3(horiz.z.negate(), 0, horiz.x))); tU.assign(select(isInner, up, select(flat, vec3(0, 0, 1), normalize(cross(N, vec3(horiz.z.negate(), 0, horiz.x)))))); tB.assign(select(flat, vec3(1, 0, 0), tB));
+      alb.assign(select(kind.equal(3), alb.mul(vec3(.80, .84, .92)), alb)); alb.assign(select(kind.equal(4), alb.mul(mix(vec3(.62, .62, .63), vec3(.34, .33, .33), step(.5, h11(bid)))), alb)); alb.assign(select(kind.equal(5), mix(B0.rgb, vec3(.62, .57, .48), .5).mul(big.g.mul(.34).add(.70)).mul(noise(ruv.mul(vec2(.23, .05))).g.mul(.4).add(.72)), alb));
+      const room = h21(vec2(floor(row), bid.add(floor(u.div(2))))), pap = mix(vec3(.62, .55, .42), vec3(.40, .50, .46), room); alb.assign(select(isInner, pap.mul(c.rgb).mul(1.15), alb)); alb.assign(select(kind.equal(8), mix(alb.mul(vec3(.62, .52, .42)), pap.mul(.8), aB.w), alb));
+      alb.assign(select(kind.equal(10), vec3(.17, .36, .29).mul(big.g.mul(.7).add(.6)), alb)); const gold = kind.equal(11); alb.assign(select(gold, vec3(.95, .66, .26), alb)); met.assign(select(gold, float(1), select(kind.equal(12), float(.5), float(0)))); rgh.assign(select(gold, float(.28), select(kind.equal(12), float(.42), rgh))); alb.assign(select(kind.equal(12), vec3(.26, .27, .28).mul(big.g.mul(.5).add(.6)), alb)); const pn = kind.equal(13); alb.assign(select(pn, vec3(.03, .035, .04), alb)); rgh.assign(select(pn, float(.05), rgh)); pane.assign(select(pn, float(1), float(0))); nT.assign(select(pn, vec3(0, 0, 1), nT));
+      ao.assign(select(isInner.or(kind.equal(8)), float(.34), select(kind.equal(5), N.y.mul(.32).add(.72).clamp(.35, 1), float(1)))); tB.assign(select(isInner, R, vec3(horiz.z.negate(), 0, horiz.x))); tU.assign(select(isInner, up, select(flat, vec3(0, 0, 1), normalize(cross(N, vec3(horiz.z.negate(), 0, horiz.x)))))); tB.assign(select(flat, vec3(1, 0, 0), tB));
     });
     const f = smoothstep(420, 60, dist).mul(.8).add(.2), wn = normalize(N.add(tB.mul(nT.x.mul(f))).add(tU.mul(nT.y.mul(f))));
-    return mat4x(alb, rgh, wn, met, em, ao, pane);
+    return mat4x(alb, rgh, wn, met, em, ao, vec2(pane, sun));
   });
   const pack = surfVars(surf); m.colorNode = pack.alb; m.roughnessNode = pack.rgh; m.metalnessNode = pack.met; m.normalNode = transformNormalToView(pack.wn); m.aoNode = pack.ao; m.emissiveNode = pack.em.add(spill(pack.alb, P, pack.wn));
-  m.setupSpecular = b => { THREE.MeshStandardNodeMaterial.prototype.setupSpecular.call(m, b); for (const c of [specularColor, specularColorBlended]) c.assign(mix(c, vec3(.20, .22, .24), pack.pane)); }; // coated double glazing mirrors the sky
+  if (!inner) { m.receivedShadowPositionNode = kit ? P.add(WN.mul(1.0)) : P.add(N.mul(select(isWall, float(1.0), float(.05)))); m.receivedShadowNode = Fn(([s]) => s.mul(pack.sun)); }
+  m.setupSpecular = b => { THREE.MeshStandardNodeMaterial.prototype.setupSpecular.call(m, b); for (const c of [specularColor, specularColorBlended]) c.assign(mix(c, vec3(.11, .12, .13), pack.pane)); }; // coated double glazing mirrors the sky
   if (inner) m.side = THREE.DoubleSide; return m;
 }
 // Several outputs from one function travel in a 4x4 matrix.
 import { mat4, specularColor, specularColorBlended } from 'three/tsl';
-const mat4x = (alb, rgh, wn, met, em, ao, x) => mat4(vec4(alb, rgh), vec4(wn, met), vec4(em, ao), vec4(x));
-const surfVars = fn => { const M = fn().toVar(), a = M.element(0), b = M.element(1), c = M.element(2); return { alb: a.xyz, rgh: a.w, wn: b.xyz, met: b.w, em: c.xyz, ao: c.w, pane: M.element(3).x }; };
+const mat4x = (alb, rgh, wn, met, em, ao, x) => mat4(vec4(alb, rgh), vec4(wn, met), vec4(em, ao), vec4(x, 0, 0));
+const surfVars = fn => { const M = fn().toVar(), a = M.element(0), b = M.element(1), c = M.element(2), d = M.element(3); return { alb: a.xyz, rgh: a.w, wn: b.xyz, met: b.w, em: c.xyz, ao: c.w, pane: d.x, sun: d.y }; };
 
 // ---------------------------------------------------------------- vehicles
 //                     paint glass black  chrome head  tail  tire  rim   inter inner amber plate led  accent skin shirt pants shoe hair
@@ -138,26 +178,43 @@ const VC = [[1, 1, 1], [.02, .025, .03], [.022, .022, .024], [.78, .79, .80], [.
 const VR = [.34, .04, .55, .10, .12, .16, .88, .26, .8, .75, .3, .45, .3, .35, .55, .85, .85, .6, .7], VM = [.0, 0, 0, 1, .1, 0, 0, .85, 0, 0, 0, 0, 0, .3, 0, 0, 0, 0, 0];
 function table(a, i) { let e = Array.isArray(a[0]) ? vec3(...a[a.length - 1]) : float(a[a.length - 1]); for (let k = a.length - 2; k >= 0; k--) e = select(i.lessThan(k + .5), Array.isArray(a[k]) ? vec3(...a[k]) : float(a[k]), e); return e; }
 // opts: deform (own geometry with damage attribute), glass (transparent pass), inst (instanced)
-const AM = () => attribute('aM', 'vec4').xy.mul(255);
+const AM = () => attribute('aM', 'vec4').xyz.mul(255);
 function carMat(opts) {
   const m = finish(new THREE.MeshPhysicalNodeMaterial()), ud = (k, t) => uniform(t).onObjectUpdate(({ object }) => object.userData[k]);
-  const aM = AM().toVarying(), id = floor(aM.x.add(.5)), isPaint = id.lessThan(.5), D = opts.deform ? attribute('aD', 'vec2').toVarying() : vec2(0), PL = positionGeometry.toVarying(), dmg = D.x;
-  const paint = opts.inst ? vec3(instanceColor) : ud('paint', new THREE.Color(1, 1, 1)), L = opts.inst ? vec4(U.night, U.night.mul(.35), 0, 0) : ud('lights', new THREE.Vector4());
-  const NL = normalize(normalLocal.toVarying()), an = abs(normalize(attribute('normal', 'vec3').toVarying())), pu = select(an.y.greaterThan(max(an.x, an.z)), PL.xz, select(an.x.greaterThan(an.z), PL.zy, PL.xy));
-  let alb = select(isPaint, paint, table(VC, id)), rgh = table(VR, id), met = table(VM, id), cc = select(isPaint, float(1), float(0));
-  const dirt = noise(pu.mul(.31)), low = smoothstep(.75, .25, PL.y);
-  alb = mix(alb, vec3(.13, .115, .095), select(isPaint, low.mul(smoothstep(.4, .75, dirt.b)).mul(.35), float(0))); rgh = rgh.add(select(isPaint, low.mul(.1), float(0)));
+  const aM = AM().toVarying(), id = floor(aM.x.add(.5)), isPaint = id.lessThan(.5), D = opts.deform ? attribute('aD', 'vec2').toVarying() : vec2(0), PL = (opts.deform ? attribute('aP', 'vec3') : positionGeometry).toVarying(), dmg = D.x, occ = aM.z.div(255), lite = q.name === 'Low';
+  const paint = opts.inst ? vec3(instanceColor) : ud('paint', new THREE.Color(1, 1, 1)), L = opts.inst ? vec4(U.night, U.night.mul(.35), 0, 0) : ud('lights', new THREE.Vector4()), layer = ud('skin', -1);
+  const an = abs(normalize((opts.deform ? attribute('aQ', 'vec4').xyz : attribute('normal', 'vec3')).toVarying())), top = an.y.greaterThan(max(an.x, an.z)), sideV = an.z.greaterThanEqual(an.x), pu = select(top, PL.xz, select(sideV, PL.xy, PL.zy)), dx = dFdx(PL).toVar(), dy = dFdy(PL).toVar(), px = max(length(dx), length(dy)).max(1e-5), sz = sign(PL.z);
+  const NV = normalize(normalViewGeometry);
+  const S = Fn(() => { // joints, lamps, trim and pressed lines, drawn from distance maps so every edge stays sharp
+    const alb = vec3(paint).toVar(), rgh = float(.36).toVar(), met = float(.42).toVar(), cc = float(1).toVar(), em = vec3(0).toVar(), nr = vec3(NV).toVar();
+    const face = saturate(dot(NV, positionViewDirection)); alb.assign(paint.mul(mix(float(.55), float(1.12), face)));
+    If(isPaint.and(layer.greaterThan(-.5)), () => {
+      const rear = step(PL.x, 0).mul(.5), to = p => select(top, vec2(p.x.add(2.8).div(5.6), abs(PL.z).div(1.05).mul(.1875).add(.375)), select(sideV, vec2(p.x.add(2.8).div(5.6), p.y.div(2.1).mul(.375)), vec2(abs(PL.z).div(1.05).mul(.5).add(rear), p.y.div(1.4).mul(.4375).add(.5625)))), dt = d => select(top, vec2(d.x.div(5.6), d.z.mul(sz).div(1.05).mul(.1875)), select(sideV, vec2(d.x.div(5.6), d.y.div(2.1).mul(.375)), vec2(d.z.mul(sz).div(1.05).mul(.5), d.y.div(1.4).mul(.4375))));
+      const lo = select(top, vec2(.001, .3765), select(sideV, vec2(.001, .001), vec2(rear.add(.001), .5637))), hi = select(top, vec2(.999, .5612), select(sideV, vec2(.999, .3737), vec2(rear.add(.499), .999))), sv = clamp(to(PL), lo, hi), gx = dt(dx), gy = dt(dy), s = texture(T.skin, sv).depth(int(layer)).grad(gx, gy).toVar(), cover = d => smoothstep(px.mul(-.7), px.mul(.7), d);
+      const gap = s.r.mul(.05), lampD = s.g.sub(.5).mul(.10), trim = cover(s.b.sub(.5).mul(.10)), lamp = cover(lampD), bar = cover(s.a.sub(.5).mul(.10)), line = smoothstep(px.mul(.8).add(.0032), .0018, gap).mul(clamp(float(.0065).div(px), 0, 1)), soft = smoothstep(.034, .002, gap).mul(clamp(float(.05).div(px), 0, 1));
+      const sl = texture(T.slope, sv).depth(int(layer)).grad(gx, gy).rg.sub(.5).div(.7), g3 = select(top, vec3(sl.x, 0, sl.y.mul(sz)), select(sideV, vec3(sl.x, sl.y, 0), vec3(0, sl.y, sl.x.mul(sz)))), sx = dFdx(positionView), sy = dFdy(positionView), R1 = cross(sy, NV), R2 = cross(NV, sx), det = dot(sx, R1), sd = sign(det).toVar(), k = max(abs(det), 1e-12); nr.assign(normalize(NV.sub(R1.mul(dot(g3, dx)).add(R2.mul(dot(g3, dy))).mul(sd).div(k).mul(1.15))));
+      alb.assign(mix(alb, vec3(.015, .0155, .016), trim)); rgh.assign(mix(rgh, .58, trim)); met.assign(mix(met, 0, trim)); cc.assign(mix(cc, .12, trim)); alb.mulAssign(float(1).sub(soft.mul(.5))); alb.assign(mix(alb, vec3(.004), line)); cc.assign(mix(cc, 0, line)); met.assign(mix(met, 0, line)); rgh.assign(mix(rgh, .9, line));
+      If(lamp.max(bar).greaterThan(.003), () => { // lamp covers: the view ray bends at the lens and lands on the reflectors behind it
+        const V = positionViewDirection, a = dot(V, R1).div(det), b = dot(V, R2).div(det), vt2 = saturate(float(1).sub(face.mul(face))).div(2.25), bend = d => PL.sub(dx.mul(a).add(dy.mul(b)).div(1.5).div(sqrt(float(1).sub(vt2))).mul(d)), p = bend(.055), front = step(0, PL.x), w = vec2(abs(p.z).sub(abs(p.x)), p.y), flute = sin(w.x.mul(820)).mul(sin(w.y.mul(640))).mul(clamp(float(.004).div(px), 0, 1)), cellP = w.div(vec2(.108, .092)), cp = fract(cellP).sub(.5).mul(vec2(.108, .092)), r = length(cp), glassR = smoothstep(.031, .029, r), ring = smoothstep(.037, .035, r).mul(float(1).sub(glassR)), depthIn = smoothstep(0, .02, lampD);
+        const tubeF = smoothstep(.0052, .0008, abs(lampD.sub(.0105))), headA = mix(mix(vec3(.05, .052, .056).add(flute.mul(.03)), vec3(.62, .64, .67), ring), vec3(.14, .19, .27).mul(smoothstep(.034, 0, length(cp.sub(vec2(.008, -.008))))).add(.02), glassR), ribs = smoothstep(.2, .5, abs(fract(w.y.mul(36)).sub(.5))), tube2 = smoothstep(.004, .0015, abs(lampD.sub(.012)).sub(.002)).max(smoothstep(.004, .0015, abs(lampD.sub(.034)).sub(.002)));
+        const tailA = mix(vec3(.10, .0018, .003), vec3(.36, .010, .012), ribs.mul(.5).add(flute.mul(.25)).add(tube2.mul(.5)).clamp(0, 1)); alb.assign(mix(alb, mix(tailA, headA, front).mul(depthIn.mul(.7).add(.3)), lamp)); const barD = s.a.sub(.5).mul(.10), core = smoothstep(.001, .010, barD); alb.assign(mix(alb, mix(tailA.mul(1.6), mix(vec3(.10), vec3(.52, .53, .55), core).mul(flute.mul(.12).add(.94)), front), bar.mul(float(1).sub(lamp)))); met.assign(mix(met, ring.mul(front).mul(.8).mul(lamp), lamp.max(bar))); rgh.assign(mix(rgh, .22, lamp.max(bar))); cc.assign(mix(cc, 1, lamp.max(bar))); nr.assign(mix(nr, NV, lamp));
+        const blink = L.z, dayL = float(1.5).add(L.x.mul(2.2)), whiteE = vec3(1, .97, .92).mul(tubeF.mul(lamp).mul(dayL.mul(float(1).sub(blink))).add(bar.mul(core).mul(dayL).mul(.55)).add(glassR.mul(lamp).mul(smoothstep(.03, 0, r)).mul(L.x).mul(9))).add(vec3(1, .32, .015).mul(tubeF.mul(lamp).mul(blink).mul(5))), redE = vec3(1, .006, .004).mul(lamp.mul(tube2.mul(2.2).add(ribs.mul(.55)).add(.12)).mul(L.y.mul(1.8).add(.035)).add(bar.mul(L.y).mul(1.5))).add(vec3(1, .32, .015).mul(lamp).mul(step(PL.y, .84)).mul(blink).mul(3)); em.assign(mix(redE, whiteE, front).mul(opts.deform ? smoothstep(.55, .3, dmg) : float(1)));
+      });
+    }).ElseIf(isPaint.not(), () => { alb.assign(table(VC, id)); rgh.assign(table(VR, id)); met.assign(table(VM, id)); cc.assign(0); });
+    return mat4x(alb, rgh, nr, met, em, cc, vec2(0));
+  }), K = surfVars(S);
+  let alb = K.alb, rgh = K.rgh, met = K.met, cc = K.ao;
+  const dirt = noise(pu.mul(.31)), low = smoothstep(.75, .25, PL.y); alb = mix(alb, vec3(.075, .064, .050), select(isPaint, low.mul(smoothstep(.45, .8, dirt.b)).mul(.35), float(0))); rgh = rgh.add(select(isPaint, low.mul(.1), float(0)));
   if (opts.deform) {
     const C = texture(T.chips, pu.mul(.62)), C2 = texture(T.chips, pu.mul(1.7).add(.31)), d = dmg.mul(1.25), chip = smoothstep(.02, .07, d.sub(C.r.mul(.62).add(C2.r.mul(.38)))).mul(isPaint.select(1, 0)), prim = smoothstep(.10, .16, d.sub(C.r.mul(.62).add(C2.r.mul(.38)))), scr = C.g.mul(smoothstep(.06, .4, d)).mul(isPaint.select(1, 0)).mul(.85);
-    alb = mix(alb, vec3(.42, .43, .42), scr); const metal = mix(vec3(.52, .53, .54), vec3(.26, .13, .07), C.b.mul(.5)); alb = mix(alb, mix(vec3(.36, .36, .35), metal, prim), chip); rgh = mix(rgh, mix(.78, .42, prim), chip); met = mix(met, prim.mul(.75), chip); cc = cc.mul(float(1).sub(chip.max(scr.mul(.7)))); alb = alb.mul(float(1).sub(smoothstep(.5, 1.3, dmg).mul(.45)));
+    alb = mix(alb, vec3(.34, .35, .34), scr); const metal = mix(vec3(.46, .47, .48), vec3(.22, .10, .05), C.b.mul(.5)); alb = mix(alb, mix(vec3(.28, .28, .27), metal, prim), chip); rgh = mix(rgh, mix(.78, .42, prim), chip); met = mix(met, prim.mul(.75), chip); cc = cc.mul(float(1).sub(chip.max(scr.mul(.7)))); alb = alb.mul(float(1).sub(smoothstep(.5, 1.3, dmg).mul(.45)));
     alb = mix(alb, vec3(.012), D.y); cc = cc.mul(float(1).sub(D.y)); rgh = mix(rgh, .95, D.y); // burnt
   }
-  const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0)))).add(vec3(1, .004, .002).mul(select(tl, L.y.mul(1.7).add(.05).mul(smoothstep(.12, .3, abs(fract(PL.y.mul(19)).sub(.5))).mul(.8).add(.2)), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.55, .3, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
-  m.colorNode = opts.inst ? own(alb) : alb; m.roughnessNode = rgh; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.045); 
-  // flakes in the base coat
-  const fl = noise(pu.mul(9)).a.sub(.5); m.roughnessNode = rgh.add(select(isPaint, fl.mul(.08), float(0))).clamp(.03, 1);
-  m.aoNode = smoothstep(-.1, .9, PL.y).mul(.35).add(.65).mul(select(id.equal(9).or(id.equal(8)), float(.45), float(1)));
-  return m;
+  alb = alb.mul(occ.mul(.55).add(.45)); // dirt and lost bounce light in the recesses
+  const hd = id.equal(4), tl = id.equal(5), am = id.equal(10), led = id.equal(12); m.emissiveNode = K.em.add(vec3(1, .96, .88).mul(select(hd, L.x.mul(4).add(.12), select(led, L.x.mul(3).add(.25), float(0))))).add(vec3(1, .004, .002).mul(select(tl, L.y.mul(1.7).add(.05).mul(smoothstep(.12, .3, abs(fract(PL.y.mul(19)).sub(.5))).mul(.8).add(.2)), float(0)))).add(vec3(1, .42, .03).mul(select(am, L.z.mul(3).add(.03), float(0)))).mul(opts.deform ? smoothstep(.75, .5, dmg) : float(1)).add(spill(alb, positionWorld, normalWorldGeometry));
+  m.colorNode = opts.inst ? own(alb) : alb; m.metalnessNode = met; m.clearcoatNode = cc; m.clearcoatRoughnessNode = float(.028); m.normalNode = K.wn; m.clearcoatNormalNode = K.wn;
+  const fl = noise(pu.mul(9)).a.sub(.5); m.roughnessNode = rgh.add(select(isPaint, fl.mul(.08), float(0))).clamp(.03, 1); // flakes in the base coat
+  m.aoNode = occ; return m;
 }
 function glassMat() { // cracked safety glass; aG per pane: x crack amount, y shattered, zw impact point in the pane plane
   const m = clear(new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false })), S = attribute('aG', 'vec4').toVarying(), PL = positionGeometry.toVarying(), an = abs(normalize(attribute('normal', 'vec3').toVarying()));
@@ -168,6 +225,10 @@ function glassMat() { // cracked safety glass; aG per pane: x crack amount, y sh
 }
 
 // ---------------------------------------------------------------- props, foliage, people, debris
+function blobMat() { // the darkness a body leaves on the ground right beneath it, where no sky light gets in
+  const m = clear(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })), p = positionGeometry.xz.toVarying(), h = attribute('iB', 'vec4').toVarying(), d = abs(p).mul(h.xy).sub(h.xy.sub(h.z.mul(1.25)).max(0)), r = length(max(d, 0)).div(h.z.mul(1.25)); m.positionNode = Fn(() => { const a = attribute('iA', 'vec4'), g = positionGeometry, x = g.x.mul(h.x), z = g.z.mul(h.y), c = cos(a.w), s = sin(a.w); return still(vec3(a.x.add(x.mul(c)).sub(z.mul(s)), a.y, a.z.add(x.mul(s)).add(z.mul(c)))); })();
+  m.colorNode = vec3(0); m.opacityNode = smoothstep(1, .05, r).mul(h.w); return m;
+}
 function propMat() { // vertex attributes: colour, (roughness, metal, emissive kind)
   const m = std(), c = attribute('color', 'vec3').toVarying(), s = attribute('aS', 'vec3').toVarying(), g = noise(positionGeometry.toVarying().xy.mul(.9).add(positionGeometry.toVarying().z)); const alb = c.mul(g.b.mul(.35).add(.82));
   m.colorNode = alb; m.roughnessNode = s.x; m.metalnessNode = s.y; const e = s.z, lamp = e.greaterThan(.5).and(e.lessThan(1.5)); // 1 lamp, 2 red, 3 amber, 4 green, 5 lit poster
@@ -216,8 +277,8 @@ export function skyMat(tex, k = 1) {
 }
 
 export function makeMaterials(tex, quality, city) {
-  T = tex; q = quality; lampGrid(city);
-  const M = { ground: groundMat(), building: buildingMat(city, false), inner: buildingMat(city, true), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), ped: pedMat(), water: waterMat(), far: farMat() };
-  return M;
+  T = tex; q = quality; lampGrid(city); skyMap(city); U.open = openingTex();
+  const M = { blob: blobMat(), ground: groundMat(), building: buildingMat(city, false), inner: buildingMat(city, true), kit: buildingMat(city, false, true), car: carMat({ deform: true }), carInst: carMat({ inst: true }), glass: glassMat(), prop: propMat(), leaf: leafMat(), bark: barkMat(), chunk: chunkMat(), rubble: rubbleMat(), glassShard: shardMat(.08, 0), metalShard: shardMat(.4, .5), ped: pedMat(), water: waterMat(), far: farMat() };
+  M.setStreet = t => { for (const m of [M.car, M.carInst, M.glass]) m.envMap = t; }; return M;
 }
 export { noise as noiseNode, spill, h21, h11, mcS, mnS };
