@@ -20,7 +20,7 @@ def amb(i, res="1K-JPG"):
 def webp(a, n, q=84): Image.fromarray(a).save(f"{OUT}/{n}.webp", quality=q, method=5); print(n, a.shape, os.path.getsize(f"{OUT}/{n}.webp")//1024, "KB", flush=True)
 f8 = lambda a: (np.clip(a, 0, 1)*255+.5).astype(np.uint8)
 # id, target mean luminance (sRGB 0..1) or None, saturation
-MATS = [("Asphalt025C", .33, .55), ("Road012C", .36, .55), ("PavingStones128", .50, .5), ("PavingStones151", .43, .6), ("Grass004", .36, .9), ("Plaster001", .86, .25), ("Bricks085", None, .9), ("RoofingTiles012B", .42, .82), ("RoofingTiles013B", .27, .8), ("Concrete034", .60, .6), ("Bark012", .36, .7), ("Ground037", .40, .7)]
+MATS = [("Asphalt025C", .33, .55), ("Road012C", .36, .55), ("PavingStones112", .47, .45), ("PavingStones151", .43, .6), ("Grass004", .36, .9), ("Plaster001", .86, .25), ("Bricks085", None, .9), ("RoofingTiles012B", .42, .82), ("RoofingTiles013B", .27, .8), ("Concrete034", .60, .6), ("Bark012", .36, .7), ("Ground037", .40, .7)]
 def mat(a):
     k, (i, lum, sat) = a; m = amb(i); R = 1024; rs = lambda im, md="RGB": np.asarray(im.convert(md).resize((R, R), 3)).astype(np.float32)/255
     c = rs(m["Color"]); n = rs(m["NormalGL"]); r = rs(m["Roughness"], "L"); ao = rs(m["AmbientOcclusion"], "L") if "AmbientOcclusion" in m else 1
