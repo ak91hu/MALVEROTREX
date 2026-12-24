@@ -1,13 +1,13 @@
-// Fine things of the street: overhead wires, what hangs on the walls, blades of grass.
+// Fine things of the street: overhead wires and what hangs on the walls.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cross, float, max, min, mix, normalize, normalWorldGeometry, positionGeometry, positionWorld, screenSize, texture, transformNormalToView, varying, vec2, vec3, vec4, sin, length, smoothstep } from 'three/tsl';
-import { hash, lerp, G } from './core.js';
+import { attribute, cameraPosition, cameraProjectionMatrix, cross, float, max, min, mix, normalize, positionGeometry, positionWorld, screenSize, texture, transformNormalToView, varying, vec2, vec3, length } from 'three/tsl';
+import { hash, lerp } from './core.js';
 import { GB } from './geo.js';
 import { MOD } from './city.js';
-import { U, still, clear, fixed, bounce, canyon, spill, noiseNode as noise } from './materials.js';
+import { still, clear, fixed, bounce, canyon, spill, noiseNode as noise } from './materials.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
-const sheet = (g, srgb = true) => { const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.anisotropy = 4; return t; };
+const sheet = g => { const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; };
 
 // ---------------------------------------------------------------- wires
 export function wireMat() { // a strand is never drawn thinner than a pixel; what it lacks in width it loses in darkness, so it does not flicker
@@ -57,16 +57,4 @@ export class Signs {
     if (h < .13) this.put(w, u, y + 1.62, hash(i, 9) * 4 | 0, .56, .76); else if (h < .27) this.put(w, u, y + 1.15, 4 + (hash(i, 5) * 4 | 0), .84, .70); else if (h < .36) this.put(w, u, y + 1.05, 8, .52, .62); else if (h < .44) this.put(w, u, y + 1.45, 9, .34, .42); else if (h < .52) this.put(w, u, y + .42, 10, .50, .42); else if (h < .58) this.put(w, u, y + 1.62, 11, .46, .46);
   }
   end() { this.m.visible = this.n > 0; this.g.instanceCount = this.n; this.ib.clearUpdateRanges(); this.ib.addUpdateRange(0, this.n * 8); this.ib.needsUpdate = true; }
-}
-
-// ---------------------------------------------------------------- grass
-export class Grass { // tufts standing on the lawns around the camera
-  constructor(scene, R) {
-    this.R = R; this.st = .62; const cap = this.cap = Math.ceil((R * 2 / this.st) ** 2 * .6), g = this.g = new THREE.InstancedBufferGeometry(), P = [], I = []; for (let k = 0; k < 2; k++) { const c = Math.cos(k * 1.7), s = Math.sin(k * 1.7), v = k * 4; for (const [x, y] of [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]) P.push(x * c, y, x * s); I.push(v, v + 1, v + 2, v, v + 2, v + 3); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0], 2)); g.setIndex(I);
-    this.a = new Float32Array(cap * 4); this.ib = new THREE.InstancedBufferAttribute(this.a, 4); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.ib);
-    const c = canvas(256, 128); for (let k = 0; k < 90; k++) { const x = 14 + hash(k, 1) * 228, h = 40 + hash(k, 2) * 82, b = (hash(k, 3) - .5) * 46, w = 2 + hash(k, 4) * 2.4, l = 20 + hash(k, 5) * 24; const gr = c.createLinearGradient(0, 128, 0, 128 - h); gr.addColorStop(0, `hsl(${74 + hash(k, 6) * 22},42%,${l * .42}%)`); gr.addColorStop(1, `hsl(${66 + hash(k, 7) * 24},${36 + hash(k, 8) * 20}%,${l + 8}%)`); c.fillStyle = gr; c.beginPath(); c.moveTo(x - w, 128); c.quadraticCurveTo(x + b * .2 - w * .6, 128 - h * .6, x + b, 128 - h); c.quadraticCurveTo(x + b * .3 + w, 128 - h * .5, x + w, 128); c.fill(); }
-    const m = fixed(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide })), A = attribute('iA', 'vec4'), q = positionGeometry, ph = A.w, d = length(A.xz.sub(cameraPosition.xz)), k = smoothstep(R, R * .6, d).mul(ph.fract().mul(.6).add(.7)), sw = sin(U.t.mul(1.9).add(A.x.mul(.7)).add(A.z.mul(.9))).mul(.05).mul(q.y).mul(U.wind), a = ph.mul(9.7), x = q.x.mul(a.cos()).sub(q.z.mul(a.sin())), z = q.x.mul(a.sin()).add(q.z.mul(a.cos())); m.positionNode = still(A.xyz.add(vec3(x.mul(.62).add(sw), q.y.mul(.21).mul(k), z.mul(.62)))); const t = texture(sheet(c), attribute('uv', 'vec2')), n = noise(positionWorld.xz.mul(.073)).r, alb = t.rgb.div(max(t.a, .05)).mul(mix(vec3(.72, .82, .60), vec3(1.05, .98, .66), n)); m.maskNode = t.a.greaterThan(.4); m.colorNode = alb; m.roughnessNode = float(.9); m.normalNode = transformNormalToView(vec3(0, 1, 0)); m.aoNode = attribute('position', 'vec3').y.mul(.7).add(.35).mul(canyon(positionWorld, 0)); m.emissiveNode = spill(alb, positionWorld, normalWorldGeometry); m.rank = 5;
-    this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.receiveShadow = true; scene.add(this.m);
-  }
-  refill(city, x, z, near) { const s = this.st, R = this.R, i0 = Math.floor((x - R) / s), i1 = Math.ceil((x + R) / s), j0 = Math.floor((z - R) / s), j1 = Math.ceil((z + R) / s); let n = 0; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = (i + hash(i, j)) * s, pz = (j + hash(j, i + 9)) * s, dx = px - x, dz = pz - z, d = Math.hypot(dx, dz); if (d > R || n >= this.cap || !near(dx, dz, d) || city.surface(px, pz) !== 2 || city.surface(px + .5, pz + .5) !== 2 || city.surface(px - .5, pz - .5) !== 2) continue; const k = n++ * 4; this.a[k] = px; this.a[k + 1] = city.terrain(px, pz) + .12; this.a[k + 2] = pz; this.a[k + 3] = hash(i, j + 5) * 6; } this.m.visible = n > 0; this.g.instanceCount = n; this.ib.clearUpdateRanges(); this.ib.addUpdateRange(0, n * 4); this.ib.needsUpdate = true; }
 }
