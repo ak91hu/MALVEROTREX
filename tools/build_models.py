@@ -53,7 +53,7 @@ def split_long(V, F, L):
             i = np.where((c >= 1) & np.where(sp, lf, -1).argmax(1).__eq__(r))[0]; f = np.roll(F[i], -r, 1); mid = new[fe[i, r]]; out += [np.stack([f[:, 0], mid, f[:, 2]], 1), np.stack([mid, f[:, 1], f[:, 2]], 1)]
         F = np.concatenate(out)
     return V, F
-def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, sharp=()):
+def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, sharp=(), reach=1.5):
     """field -> (positions, normals, material, faces); vertices are pulled back onto the surface, normals come from the field"""
     d = np.broadcast_to(d, g.n).astype(np.float32); ins = d < 0
     if not ins.any(): return None
@@ -76,7 +76,7 @@ def mesh(g, d, mat, tris=None, inner=None, ext=None, maxedge=None, crease=.80, s
     if maxedge: V, F = split_long(V.astype(float), F, maxedge/g.h)
     cs = c; G = [ndimage.gaussian_filter(q, .7) for q in np.gradient(c, g.h)]
     for _ in range(3): n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9; V = V-n*(np.clip(sm(cs, V), -g.h, g.h)/g.h)[:, None]*.8
-    V = snap(V, 1.5)
+    V = snap(V, reach)
     n = np.stack([sm(q, V) for q in G], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
     fn = np.cross(V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); ok = ar > 1e-7; F, fn = F[ok], fn[ok]/ar[ok][:, None]
     if (fn*n[F].mean(1)).sum(1).mean() < 0: F = F[:, ::-1]; fn = -fn
@@ -122,8 +122,8 @@ def vehicle(S):
             return dict(parts=[("body", hullm)]+wheel(R, S["ww"], S["rim"], S["spokes"], False, S["wtris"], S.get("wstyle", 0)), axles=ax_, R=R, tz=S["tz"], L=L, W=S["W"], H=H)
         for nm, q in win:
             pane = np.maximum(np.maximum(gh+.006, -(gh+.006+1.9*g.h)), q)
-            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=S.get("edge", .13)*1.25 if D else None, sharp=((gh+.006, q),))
-        bw = S.get("frame", .022); trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-bw-.006, -(wins-.001))); shell = np.maximum(shell, -(wins-bw)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, T*.07, sharp=((gh+.001, wins-bw-.006), (gh+.001, .001-wins))); frame = ((gh, wins-bw),)
+            for sd, zz in ((("L", z), ("R", -z)) if nm not in ("wshield", "rglass") else (("", None),)): add(nm+sd, pane if zz is None else np.maximum(pane, zz), GLASS, T*(.05 if zz is not None else .09), maxedge=S.get("edge", .13)*2.6 if D else None, sharp=((gh+.006, q),), reach=.9)
+        bw = S.get("frame", .022); trim = np.maximum(np.maximum(gh+.001, -(gh+.03)), np.maximum(wins-bw-.006, -(wins-.001))); shell = np.maximum(shell, -(wins-bw)); body = np.maximum(np.minimum(body, shell), -cavity); add("body", np.maximum(trim, S["belt"]-.0-y), BLACK, S.get("fine", T)*.09, sharp=((gh+.001, wins-bw-.006), (gh+.001, .001-wins)), reach=.6); frame = ((gh, wins-bw),)
     else: ext = body; frame = ()
     for b in S.get("cut", []): body = smax(body, -g.box(*b), .03)
     ext0 = body.copy(); regs = {}
@@ -140,7 +140,7 @@ def vehicle(S):
         d = np.maximum(ext-off, q); seams.append((body, q-.003)); rest = np.maximum(rest, -np.maximum(q-.003, -(ext+.06))); add(nm, d, m, T*t, sharp=((ext-off, q),))
     add("body", rest, PAINT, T*.42, inner=INNER, ext=ext, maxedge=S.get("edge", .13) if D else None, sharp=seams)
     for f in S.get("extra", []): 
-        for nm, d, m, t in f(g, ext, S): add(nm, d, m, S.get("fine", T)*t)
+        for nm, d, m, t, *sh in f(g, ext, S): add(nm, d, m, S.get("fine", T)*t, sharp=sh)
     if D and S.get("cab"):
         b = S["cabin"]; seats = 1e3; x0 = S["cabmid"]
         for sx in S["seats"]: seats = np.minimum(seats, smin(g.sbox((sx, .62, .38), (.25, .09, .24), .06), g.sbox((sx-.27+0*y, .95, .38), (.07, .34, .22), .06), .06)); seats = np.minimum(seats, g.sbox((sx-.30, 1.36, .38), (.05, .09, .13), .04))
@@ -166,10 +166,10 @@ def trex_extra(g, ext, S):
         ex = 2.735 if sx > 0 else -2.735; o.append((nm, g.box((ex, py, 0), (.008, .058, .262), .006), PLATE, .006)); tx = text2d("TREX 026", .062); q = np.maximum(tx(np.broadcast_to(-z*sg, g.n)[0], np.broadcast_to(y-py, g.n)[0])[None], np.abs(x-ex)-.012); o.append((nm, q, BLACK, .03))
     ex = np.minimum(g.sbox((-2.62, .40, .62), (.09, .035, .055), .03), 1e3); o.append(("bumperR", ex, CHROME, .008)); o.append(("bumperF", g.sbox((2.70, .44, .40), (.05, .045, .02), .015), BLACK, .008)); wp = np.minimum(g.cap((1.20, 1.235, -.55), (1.02, 1.36, .02), .010), g.cap((1.22, 1.235, .10), (1.04, 1.36, .62), .010)); o.append(("body", wp, BLACK, .008)); o.append(("body", smax(g.ell((-.62, 1.90, 0), (.13, .075, .032)), 1.85-y, .01), BLACK, .006)); return o
 def trex_grille(g, ext, S):
-    x, y, z, az = g.x, g.y, g.z, g.az; q = S["gr"](x, y, az); s = np.abs((y*17) % 1-.5)*.028-.007; return [("bumperF", np.maximum(np.maximum(ext+.012+np.where(np.abs(y-.79) > .085, np.maximum(s, 0)*1.4, .004), q+.004), 2.2-x), BLACK, .09)]
+    x, y, z, az = g.x, g.y, g.z, g.az; q = S["gr"](x, y, az); s = np.abs((y*17) % 1-.5)*.028-.007; e = ext+.012+np.where(np.abs(y-.79) > .085, np.maximum(s, 0)*1.4, .004); return [("bumperF", np.maximum(np.maximum(e, q-.004), 2.2-x), BLACK, .09, (e, np.broadcast_to(q-.004, g.n)))]
 def TREX():
     fang = [(.50, .985, .01), (.905, .985, .02), (.90, .80, .02), (.80, .62, .01), (.755, .70, .01), (.70, .90, .02), (.55, .93, .02)]; gr = FP([(-1, .62, 0), (.70, .62, .05), (.755, .72, .03), (.69, .885, .03), (.53, .925, .03), (.48, .985, .01), (-1, .985, 0)], 2.2)
-    return dict(L=5.46, W=1.93, H=1.89, h=.0125, tris=64000, detail=1, frame=.034, axles=(1.66, -1.62), R=.415, ww=.29, rim=.262, spokes=6, tz=.835, wtris=9000, flare=.03, k1=.09, k2=.06, crease=(.98, .010), k3=.10,
+    return dict(L=5.46, W=1.93, H=1.89, h=.0125, tris=64000, detail=1, frame=.026, axles=(1.66, -1.62), R=.415, ww=.29, rim=.262, spokes=6, tz=.835, wtris=9000, flare=.03, k1=.09, k2=.06, crease=(.98, .010), k3=.10,
         side=[(2.50, .33, .06), (2.70, .47, .08), (2.735, .80, .2), (2.70, 1.045, .07), (2.45, 1.135, .25), (1.2, 1.20, .3), (-.9, 1.235, .1), (-1.16, 1.27, .1), (-2.62, 1.29, .05), (-2.70, 1.24, .05), (-2.675, .66, .03), (-2.735, .64, .03), (-2.73, .47, .05), (-2.45, .40, .1), (2.0, .30, .2)],
         top=[(2.74, 0), (2.725, .35, .3), (2.66, .74, .25), (2.42, .945, .2), (1.6, .965, .4), (-2.4, .965, .3), (-2.68, .93, .08), (-2.74, .55, .1), (-2.74, 0)], sec=[(0, .29), (.86, .30, .05), (.93, .42, .1), (.965, .80, .2), (.955, 1.02, .06), (.905, 1.20, .1), (.86, 1.285, .04), (0, 1.31)],
         cab=[(1.40, 1.13), (.52, 1.80, .16), (.05, 1.885, .4), (-.70, 1.875, .3), (-1.02, 1.80, .10), (-1.13, 1.15)], cabmid=.1, rearmid=-.88, belt=1.20, cabz=(.885, .665, 1.2, 1.86), cabin=((0.02, .82, 0), (1.04, .42, .80)), seats=(.42, -.50), wrap=.15,
@@ -237,7 +237,7 @@ def human(kind):
         a = (0, sh, s*(w+.02)); e = (-.005, 1.16, s*(w+.055)); wr = (.02, .93, s*(w+.065)); add(g.cap(a, e, .053, .042), SHIRT, 170, "ua"+L_); add(g.cap(e, wr, .040, .030), SHIRT if kind != 1 else SKIN, 130, "fa"+L_); add(smin(g.ell((.025, .875, s*(w+.068)), (.030, .055, .016)), g.cap((.04, .90, s*(w+.06)), (.06, .86, s*(w+.055)), .010), .015), SKIN, 110, "fa"+L_)
         h_ = (0, hip, s*hw); k = (.012, .50, s*(hw+.004)); an = (-.012, .085, s*(hw+.006)); add(g.cap(h_, k, .082 if not f else .075, .055), PANTS if not f else SKIN, 200, "th"+L_); add(g.cap(k, an, .054, .040), PANTS if not f else SKIN, 170, "sh"+L_); add(np.maximum(smin(g.ell((.05, .035, s*(hw+.008)), (.135, .048, .048)), g.ell((-.03, .06, s*(hw+.006)), (.05, .06, .043)), .03), -g.y+.001), SHOE, 130, "sh"+L_)
     return dict(parts=o, bone=np.concatenate(bone), H=1.8)
-JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 20000, "fine": 46000, "wtris": 2600, "edge": .32}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
+JOBS = {"trex": lambda: vehicle(TREX()), "trexl": lambda: vehicle({**TREX(), "tris": 34000, "fine": 46000, "wtris": 2600, "edge": .25}), "sedan": lambda: vehicle(sedan()), "hatch": lambda: vehicle(hatch()), "suv": lambda: vehicle(suv()), "van": lambda: vehicle(van()), "bus": lambda: bus("bus"), "tram": lambda: bus("tram"), "man": lambda: human(0), "woman": lambda: human(1), "youth": lambda: human(2)}
 for _k, _f in (("sedan", sedan), ("hatch", hatch), ("suv", suv), ("van", van)):  # distance versions without interiors
     JOBS[_k+"1"] = lambda f=_f: vehicle({**f(), "detail": 0, "tris": 7000, "wtris": 520}); JOBS[_k+"2"] = lambda f=_f: vehicle({**f(), "detail": 0, "solid": 1, "tris": 1500, "wtris": 90, "h": .028})
 def pack(nm, r):
