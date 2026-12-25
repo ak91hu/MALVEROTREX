@@ -4,6 +4,10 @@ A browser driving game on the real streets of Budapest. You are locked in the ca
 
 **Play it in the browser: [malverotrex.pages.dev](https://malverotrex.pages.dev)**
 
+[![Gameplay video: the truck crashes into a parked car](media/gameplay.jpg)](https://github.com/ak91hu/MALVEROTREX/releases/download/gameplay-video/malverotrex-gameplay-1080p.mp4)
+
+**Gameplay video** (1:14, 60 fps): [1080p](https://github.com/ak91hu/MALVEROTREX/releases/download/gameplay-video/malverotrex-gameplay-1080p.mp4) or [4K](https://github.com/ak91hu/MALVEROTREX/releases/download/gameplay-video/malverotrex-gameplay-4k.mp4). Everything in it is rendered by the game itself, on Ultra.
+
 Or keep it: the whole game is also one file, [`index.html`](index.html) (about 42 MB). Download it, open it in a current Chrome or Edge, and drive. There is nothing to install, and that file loads nothing from the network.
 
 ## What is in it
@@ -74,7 +78,11 @@ Every push to `main` that touches the game also publishes it to [malverotrex.pag
 | `src/` | The game's source |
 | `assets/` | Generated map, models, people, textures, sounds and radio songs |
 | `tools/` | Generators, bundler and tests |
-| `.github/workflows/` | `data`, `city`, `facades`, `textures`, `models`, `vehicles`, `people` and `audio` make the assets, `build` makes and tests the game, `deploy` publishes `main` |
+| `.github/workflows/` | `data`, `city`, `facades`, `textures`, `models`, `vehicles`, `people` and `audio` make the assets, `build` makes and tests the game, `deploy` publishes `main`, `film` makes the gameplay video |
+
+## The gameplay video
+
+`tools/film.mjs` films the shots in `tools/film_shots.mjs` frame by frame on the game's own clock, picture and sound, so a slow machine drops nothing. `tools/film_cut.mjs` cuts them to the music. The workflow `film` runs both; `tools/film.json` says what to film.
 
 ## Credits
 

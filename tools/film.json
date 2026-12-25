@@ -1,5 +1,45 @@
 {
  "cut": true,
- "takes": "51849275071",
- "sets": []
+ "sets": [
+  {
+   "shots": "bridge,andrassy,parliament",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "drift,rampage,crash",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "castle,heroes,hood",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "chase,hunted,tram",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "wall,hero",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  }
+ ]
 }
