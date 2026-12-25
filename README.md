@@ -9,8 +9,10 @@ Or keep it: the whole game is also one file, [`index.html`](index.html) (about 4
 ## What is in it
 
 - **The real map.** About 4 x 4 km of Budapest around the Danube: street layout, building footprints and heights, bridges, tram lines, trees, lamps and terrain come from open data. The Parliament, the Chain Bridge, the Basilica, Buda Castle, Heroes' Square and more stand where they should.
+- **A city to the horizon.** Every house, road, tree and parked car of the map is drawn as far as you can see, with the Buda hills and the suburbs behind them and a Danube that mirrors the sky.
+- **Fronts built by rules.** Each house follows its own order of string courses, pilasters, corner blocks, ashlar, brick or coloured panels: solid pieces close by, the same lines further off.
 - **Streets with their small things.** Overhead wires above the tram lines, lamps slung between the houses, posters, graffiti tags, service boxes and house numbers on the walls, grain in asphalt and plaster, trees with real leaf shapes.
-- **Damage that adds up.** Metal dents where it is hit, paint chips to primer and bare steel, windscreens craze before they burst, bonnets and doors work loose and fly off. Sliding wheels leave tyre marks on the road.
+- **Damage that adds up.** Bodywork crumples where it is hit: the nose folds up, the cabin holds, paint chips to primer and bare steel, windscreens craze before they burst, doors and bumpers work loose and tear off. A smashed radiator steams. Fire is rare: it takes a very hard hit, starts seconds later and grows slowly. Sliding wheels leave tyre marks on the road.
 - **Buildings that open up.** Facades lose plaster, then bricks. Take out enough of a ground floor and the building comes down.
 - **A living street.** Traffic that obeys the lights, trams on their rails, buses, parked cars, and pedestrians who jump clear.
 - **People and vehicles that hold up close.** Twelve different pedestrians with real faces, eyes that blink, hair and clothes. The truck, cars, van and tram have real panels, lamps, windows and interiors, and still come apart piece by piece.
@@ -34,7 +36,9 @@ Or keep it: the whole game is also one file, [`index.html`](index.html) (about 4
 | L | Headlights |
 | T | Start a city sprint |
 | M | Radio (Danube FM) on or off |
-| Esc | Pause |
+| Esc | Menu: pause, restart, leave to the main menu |
+
+The Menu button at the top right opens the same screen. Restart and leaving ask for a second press, and both put the whole city back together.
 
 Gamepads and touch screens work too.
 
@@ -62,13 +66,15 @@ The `index.html` in the root of the repository is a copy of the finished `dist/i
 
 The heavy work runs on GitHub Actions: map, facades, textures, vehicles, people, sounds, the bundle and the browser tests. Every push that touches the game builds it, runs the checks and takes pictures in a real browser; [`tools/set.txt`](tools/set.txt) lists the picture sets.
 
+Every push to `main` that touches the game also publishes it to [malverotrex.pages.dev](https://malverotrex.pages.dev) (workflow `deploy`). That needs two repository secrets: `CLOUDFLARE_API_TOKEN`, a token with the permission *Cloudflare Pages: Edit*, and `CLOUDFLARE_ACCOUNT_ID`.
+
 | Path | Contents |
 | --- | --- |
 | `index.html` | The finished game in one file |
 | `src/` | The game's source |
 | `assets/` | Generated map, models, people, textures, sounds and radio songs |
 | `tools/` | Generators, bundler and tests |
-| `.github/workflows/` | `data`, `city`, `facades`, `textures`, `models`, `vehicles`, `people` and `audio` make the assets, `build` makes and tests the game |
+| `.github/workflows/` | `data`, `city`, `facades`, `textures`, `models`, `vehicles`, `people` and `audio` make the assets, `build` makes and tests the game, `deploy` publishes `main` |
 
 ## Credits
 

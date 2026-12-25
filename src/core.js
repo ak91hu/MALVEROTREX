@@ -3,6 +3,8 @@ import * as THREE from 'three/webgpu';
 
 export const G = { t: 0, dt: 0, q: null, cam: null, scene: null, renderer: null, city: null, player: null, score: 0, events: [] };
 export * from './util.js';
+export const CG = { x: 17, y: 6, z: 9, n: 80 }; // control points of a car's crash cage, and how many cars share the sheet
+{ const t = G.cage = new THREE.Data3DTexture(new Uint16Array(CG.x * CG.y * CG.z * CG.n * 4), CG.x, CG.y, CG.z * CG.n); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
 import { clamp, lerp, smooth, hash } from './util.js';
 let seed = 12345;
 export const rnd = (a = 1, b) => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; const v = (seed >>> 0) / 4294967296; return b === undefined ? v * a : a + v * (b - a); };
@@ -27,10 +29,10 @@ export class Batch {
 
 // Quality tiers. Low is tuned for integrated graphics.
 export const TIERS = {
-  low: { kit: 60, kitN: 20, name: 'Low', px: 1.1e6, up: .66, lod: 380, ppl: 1024, tex: 512, fac: 512, far: 1500, bRad: 1150, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
-  medium: { kit: 90, kitN: 45, name: 'Medium', lod: 480, px: 1.9e6, up: .74, ppl: 1536, tex: 512, fac: 512, far: 2600, bRad: 2000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
-  high: { kit: 140, kitN: 80, name: 'High', lod: 640, px: 2.1e6, up: 1, ppl: 1536, tex: 1024, fac: 512, far: 4200, bRad: 3200, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
-  ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, ppl: 2048, tex: 1024, fac: 512, far: 6000, bRad: 5000, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
+  low: { kit: 60, kitN: 20, name: 'Low', px: 1.1e6, up: .66, lod: 380, ppl: 1024, tex: 512, fac: 512, bRad: 480, carFar: 650, casc: 1, sm: 1024, smFar: 80, ao: false, taa: true, bloom: false, blur: false, cars: 14, peds: 14, carR: 110, treeR: 170, propR: 90, lamR: 150, debris: 36, parts: 0.35, relief: false, detail: 0, envRes: 256, reflect: 0 },
+  medium: { kit: 90, kitN: 45, name: 'Medium', lod: 480, px: 1.9e6, up: .74, ppl: 1536, tex: 512, fac: 512, bRad: 1150, carFar: 1000, casc: 2, sm: 1024, smFar: 140, ao: false, taa: true, bloom: true, blur: false, cars: 22, peds: 26, carR: 150, treeR: 240, propR: 120, lamR: 220, debris: 60, parts: 0.6, relief: false, detail: 45, envRes: 256, reflect: 0 },
+  high: { kit: 140, kitN: 80, name: 'High', lod: 640, px: 2.1e6, up: 1, ppl: 1536, tex: 1024, fac: 512, bRad: 1900, carFar: 1600, casc: 3, sm: 1536, smFar: 210, ao: true, taa: true, bloom: true, blur: true, cars: 34, peds: 46, carR: 190, treeR: 340, propR: 150, lamR: 300, debris: 100, parts: 1, relief: true, detail: 85, envRes: 256, reflect: 1 },
+  ultra: { kit: 190, kitN: 130, name: 'Ultra', lod: 900, px: 3.7e6, up: 1, ppl: 2048, tex: 1024, fac: 512, bRad: 3000, carFar: 2400, casc: 3, sm: 2048, smFar: 260, ao: true, taa: true, bloom: true, blur: true, cars: 44, peds: 70, carR: 240, treeR: 440, propR: 190, lamR: 380, debris: 150, parts: 1.4, relief: true, detail: 130, envRes: 512, reflect: 2 },
 };
 
 const net = new Map();
@@ -56,6 +58,7 @@ export async function loadTextures(q, step) {
   for (let i = 0; i < N; i++) {
     const [a, b] = await Promise.all([image('mc' + i), image('mn' + i)]);
     flip(pixels(a, 0, 0, a.width, a.height, R, R), R, R, mc, i * R * R * 4, [[0, 0], [1, 1], [2, 2]]); flip(pixels(b, 0, 0, b.width, b.height, R, R), R, R, mn, i * R * R * 4, [[0, 0], [1, 1], [2, 2]]);
+    { const m = [0, 0, 0], o = i * R * R * 4; let n = 0; for (let k = 0; k < R * R; k += 13, n++) for (let c = 0; c < 3; c++) m[c] += (mc[o + k * 4 + c] / 255) ** 2.2; (T.mean ||= [])[i] = m.map(v => v / n); }
     a.close(); b.close(); if (step) await step((i + 1) / N * 0.6);
   }
   T.mc = arrayTex(mc, R, R, N, true, q.relief ? 8 : 4); T.mn = arrayTex(mn, R, R, N, false, q.relief ? 4 : 2);
@@ -83,6 +86,10 @@ export async function loadModels() {
     const idx = h.nv > 65535 ? new Uint32Array(buf.slice(o, o + h.ni * 4)) : new Uint16Array(buf.slice(o, o + h.ni * 2)), pos = new Float32Array(h.nv * 3), nor = new Float32Array(h.nv * 3);
     for (let i = 0; i < h.nv * 3; i++) { pos[i] = p[i] * h.scale; nor[i] = nr[i] / 127; }
     M[h.name] = { ...h, pos, nor, mat, part, occ, idx, pid: Object.fromEntries(h.parts.map((a, i) => [a[0], i])) };
+  }
+  for (const m of [M.trex, M.trexl]) if (m) { // the scan leaves the bed open over the rear wheels: close it with wheel boxes
+    const P = [], N = [], I = [], K = 8, X = i => -1.165 - i / K * .73, Y = i => .84 + Math.sin(i / K * Math.PI) ** .7 * .175, v = (x, y, z, ...n) => { P.push(x, y, z); N.push(...n); return m.nv + P.length / 3 - 1; }; for (const s of [1, -1]) for (let i = 0; i < K; i++) for (const top of [1, 0]) { const a = X(i), b = X(i + 1), ya = Y(i), yb = Y(i + 1), l = Math.hypot(a - b, ya - yb), n = top ? [(yb - ya) / l, (a - b) / l, 0] : [0, 0, -s], zi = .45 * s, q = top ? [v(a, ya, zi, ...n), v(b, yb, zi, ...n), v(b, yb, .915 * s, ...n), v(a, ya, .915 * s, ...n)] : [v(a, .82, zi, ...n), v(b, .82, zi, ...n), v(b, yb, zi, ...n), v(a, ya, zi, ...n)]; I.push(...s < 0 ? [q[0], q[2], q[1], q[0], q[3], q[2]] : [q[0], q[1], q[2], q[0], q[2], q[3]]); }
+    const c = P.length / 3, add = (a, b) => { const r = new a.constructor(a.length + b.length); r.set(a); r.set(b, a.length); return r; }, fill = x => new Array(c).fill(x); m.parts = [...m.parts, ['body', m.idx.length, I.length]]; m.pos = add(m.pos, P); m.nor = add(m.nor, N); m.mat = add(m.mat, fill(2)); m.part = add(m.part, fill(m.pid.body)); m.occ = add(m.occ, fill(170)); m.idx = add(m.nv + c > 65535 ? Uint32Array.from(m.idx) : m.idx, I); m.nv += c; m.ni += I.length;
   }
   return M;
 }

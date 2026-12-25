@@ -9,7 +9,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { G, hash, V3 } from './core.js';
-import { U, skyMat, hazeNode } from './materials.js';
+import { U, SKYT, skyMat, hazeNode } from './materials.js';
 
 const M4 = new THREE.Matrix4();
 class Resolve extends TAAUNode { // temporal upscale with half the texture reads of the stock one; the distance of each pixel rides in the history's alpha, so no second depth buffer is copied
@@ -32,7 +32,7 @@ class Resolve extends TAAUNode { // temporal upscale with half the texture reads
 }
 
 export const TIMES = {
-  day: { name: 'Day', sun: 9.2, env: 1.8, sky: 1.0, exp: .60, night: 0, haze: [.50, .62, .82], hs: [.95, .90, .80], hd: .00013, sc: [1, .955, .87], wet: 0, tint: [1.02, 1.0, .98], sat: 1.20, con: 1.10 },
+  day: { name: 'Day', sun: 9.2, env: 1.8, sky: 1.0, exp: .60, night: 0, haze: [.55, .65, .81], hs: [.95, .90, .80], hd: .00013, sc: [1, .955, .87], wet: 0, tint: [1.02, 1.0, .98], sat: 1.20, con: 1.10 },
   gold: { name: 'Golden hour', sun: 7.0, env: .92, sky: .56, exp: .94, night: .28, haze: [.66, .53, .46], hs: [1.15, .68, .33], hd: .00030, sc: [1, .63, .32], wet: 0, tint: [1.03, 1.0, .95], sat: 1.04, con: 1.05 },
   night: { name: 'Night', sun: .42, env: .040, sky: .034, exp: 2.3, night: 1, haze: [.030, .036, .052], hs: [.05, .055, .07], hd: .00042, sc: [.62, .74, 1], wet: 1, tint: [.98, 1.0, 1.05], sat: 1.04, con: 1.04 },
 };
@@ -46,7 +46,7 @@ export class Stage {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), null); this.dome.frustumCulled = false; scene.add(this.dome); this.mats = {}; this.pm = new THREE.PMREMGenerator(renderer);
   }
   async setTime(k) {
-    const P = this.P = TIMES[k], M = this.meta[k]; this.time = k; let m = this.mats[k]; if (!m) { const tex = await this.T.plain('sky_' + k, false, false, false); tex.wrapS = THREE.RepeatWrapping; m = this.mats[k] = skyMat(tex, P.sky); } m.userData.k.value = P.sky; this.dome.material = m; this.dir = V3(...M.sun).normalize(); if (k === 'gold') this.dir.y = Math.max(this.dir.y, .17), this.dir.normalize(); U.sun.value.copy(this.dir); this.sun.color.setRGB(...P.sc); this.sun.intensity = P.sun; U.sunCol.value.setRGB(...P.sc).multiplyScalar(P.sun / 9); U.night.value = P.night; U.haze.value.setRGB(...P.haze); U.hazeSun.value.setRGB(...P.hs); U.hazeD.value = P.hd; U.wet.value = P.wet; this.expU.value = P.exp; this.tint.value.setRGB(...P.tint); this.sat.value = P.sat; this.con.value = P.con; if (this.csm) this.sun.position.copy(this.dir).multiplyScalar(300);
+    const P = this.P = TIMES[k], M = this.meta[k]; this.time = k; let m = this.mats[k]; if (!m) { const tex = await this.T.plain('sky_' + k, false, false, false); tex.wrapS = THREE.RepeatWrapping; m = this.mats[k] = skyMat(tex, P.sky); } m.userData.k.value = P.sky; this.dome.material = m; SKYT.value = m.userData.tex.value; U.skyK.value = P.sky; this.dir = V3(...M.sun).normalize(); if (k === 'gold') this.dir.y = Math.max(this.dir.y, .17), this.dir.normalize(); U.sun.value.copy(this.dir); this.sun.color.setRGB(...P.sc); this.sun.intensity = P.sun; U.sunCol.value.setRGB(...P.sc).multiplyScalar(P.sun / 9); U.night.value = P.night; U.haze.value.setRGB(...P.haze); U.hazeSun.value.setRGB(...P.hs); U.hazeD.value = P.hd; U.wet.value = P.wet; this.expU.value = P.exp; this.tint.value.setRGB(...P.tint); this.sat.value = P.sat; this.con.value = P.con; if (this.csm) this.sun.position.copy(this.dir).multiplyScalar(300);
     // reflections: this sky behind a ring of plastered house fronts and a street
     const amb = (M.ambient[1] * P.env / Math.max(P.night > .9 ? 1 : .8, .1)) * .34, sunU = P.sun * .10, make = (rad, h0, h1, n, near) => {
       const E = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, m); d.scale.setScalar(80); E.add(d); for (let i = 0; i < n; i++) { if (near && i % 7 === 3) continue; const a = i / n * 6.283, h = h0 + hash(i, 3) * h1, c = [[.74, .54, .30], [.62, .42, .27], [.72, .66, .55], [.50, .44, .38]][i % 4], lit = Math.max(0, -(Math.cos(a) * this.dir.x + Math.sin(a) * this.dir.z)) * sunU + amb * (near ? .85 : 1), mt = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(c[0] * lit, c[1] * lit, c[2] * lit), fog: false, map: near ? front(i % 4) : null }), o = new THREE.Mesh(new THREE.BoxGeometry(2, h, 6.283 * rad / n * 1.04), mt); o.position.set(Math.cos(a) * rad, h / 2 - (near ? 1 : 2), Math.sin(a) * rad); o.rotation.y = -a; E.add(o);
