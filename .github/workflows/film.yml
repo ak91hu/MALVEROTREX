@@ -1,0 +1,37 @@
+name: film
+on:
+  workflow_dispatch:
+  push: { branches: [video], paths: ['tools/film.json'] }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { sets: '${{ steps.s.outputs.sets }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "sets=$(jq -c .sets tools/film.json)" >> "$GITHUB_OUTPUT"
+  film:
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { set: '${{ fromJson(needs.plan.outputs.sets) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with: { path: ~/Library/Caches/ms-playwright, key: 'pw-1.66.1' }
+      - run: (which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg) & npm ci --no-audit --no-fund && npx playwright install chromium --no-shell && npm run build -- --dev && wait
+      - run: ffmpeg -version | head -1 && node tools/film.mjs
+        env:
+          SHOTS: ${{ matrix.set.shots }}
+          W: ${{ matrix.set.w }}
+          H: ${{ matrix.set.h }}
+          DPR: ${{ matrix.set.dpr }}
+          FPS: ${{ matrix.set.fps }}
+          TIER: ${{ matrix.set.tier }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'film-${{ matrix.set.shots }}-${{ matrix.set.h }}', path: film, retention-days: 5, compression-level: 0 }
