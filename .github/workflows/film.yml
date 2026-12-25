@@ -5,11 +5,11 @@ on:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    outputs: { sets: '${{ steps.s.outputs.sets }}' }
+    outputs: { sets: '${{ steps.s.outputs.sets }}', cut: '${{ steps.s.outputs.cut }}' }
     steps:
       - uses: actions/checkout@v4
       - id: s
-        run: echo "sets=$(jq -c .sets tools/film.json)" >> "$GITHUB_OUTPUT"
+        run: jq -r '"sets=\(.sets|tojson)\ncut=\(.cut//false)"' tools/film.json >> "$GITHUB_OUTPUT"
   film:
     needs: plan
     runs-on: macos-latest
@@ -35,3 +35,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'film-${{ matrix.set.shots }}-${{ matrix.set.h }}', path: film, retention-days: 5, compression-level: 0 }
+  cut:
+    needs: [plan, film]
+    if: ${{ !cancelled() && needs.plan.outputs.cut == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'film-*', path: film, merge-multiple: true }
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; npm ci --no-audit --no-fund; pip install -q fonttools brotli
+      - run: |
+          for w in 800 500; do fonttools varLib.instancer -q -o f$w.ttf node_modules/@fontsource-variable/saira/files/saira-latin-wght-normal.woff2 wght=$w; python3 -c "from fontTools.ttLib import TTFont as T; f=T('f$w.ttf'); f.flavor=None; f.save('f$w.ttf')"; done
+          curl -sfL -o song.ogg "https://opengameart.org/sites/default/files/S31-Night%20Prowler_0.ogg" && echo "4ec459f8bb364e484592f38288c53245c96d788dce4cd3b6aa247e95e4c528e8  song.ogg" | sha256sum -c
+      - run: node tools/film_cut.mjs song.ogg f800.ttf f500.ttf && ls -la film && ffmpeg -hide_banner -i film/out.mp4 -af ebur128=peak=true -vn -f null - 2>&1 | tail -14
+      - uses: actions/upload-artifact@v4
+        with: { name: cut, path: film/out.mp4, retention-days: 5, compression-level: 0 }

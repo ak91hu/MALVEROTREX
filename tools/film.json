@@ -1,32 +1,9 @@
 {
- "v": 4,
+ "v": 5,
+ "cut": true,
  "sets": [
   {
-   "shots": "bridge,andrassy,parliament,hero",
-   "w": 1920,
-   "h": 1080,
-   "dpr": 0.5,
-   "fps": 30,
-   "tier": "ultra"
-  },
-  {
-   "shots": "drift,rampage,hood",
-   "w": 1920,
-   "h": 1080,
-   "dpr": 0.5,
-   "fps": 30,
-   "tier": "ultra"
-  },
-  {
-   "shots": "chase,hunted,tram,heroes,castle",
-   "w": 1920,
-   "h": 1080,
-   "dpr": 0.5,
-   "fps": 30,
-   "tier": "ultra"
-  },
-  {
-   "shots": "crash",
+   "shots": "bridge,andrassy,parliament",
    "w": 1920,
    "h": 1080,
    "dpr": 2,
@@ -34,7 +11,31 @@
    "tier": "ultra"
   },
   {
-   "shots": "hood",
+   "shots": "drift,rampage,crash",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "castle,heroes,hood",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "chase,hunted,tram",
+   "w": 1920,
+   "h": 1080,
+   "dpr": 2,
+   "fps": 60,
+   "tier": "ultra"
+  },
+  {
+   "shots": "wall,hero",
    "w": 1920,
    "h": 1080,
    "dpr": 2,
