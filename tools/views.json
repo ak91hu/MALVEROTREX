@@ -96,6 +96,23 @@
     ]
    ]
   ],
+  "v_ultra": [
+   "q=ultra&t=day&play&at=600,-396,0.75",
+   [
+    [
+     "ultra_street",
+     "look(P(-7.5,1.2,2.6),P(6,0,1.9),58)"
+    ],
+    [
+     "ultra_wall",
+     "$Wlook(at(13,9,2.2),at(0,-3,7),55)"
+    ],
+    [
+     "ultra_high",
+     "look(P(-22,-6,15),P(20,2,4),58)"
+    ]
+   ]
+  ],
   "v_med": [
    "q=medium&t=day&play&at=860,-590",
    [
